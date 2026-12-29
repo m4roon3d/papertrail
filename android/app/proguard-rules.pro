@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep the app's own Capacitor plugin (found by name at run time)
+-keep class io.github.m4roon3d.papertrail.** { *; }
