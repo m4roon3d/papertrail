@@ -93,6 +93,7 @@ export function SettingsSheet({ onClose, onAbout }: { onClose: () => void; onAbo
       )}
 
       <h3 className="set-h">Files</h3>
+      <Toggle label="Open PDFs from other apps for reading" hint="When you pick papertrail in Open with, the file opens in the reading view. Tap Edit there for the page tools." checked={st.readFirst} onChange={v => setSetting('readFirst', v)} />
       <Toggle label="Keep recent files" hint="Shows your last saved files on the home screen, stored only on this device." checked={st.recents} onChange={v => setSetting('recents', v)} />
       <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         <button className="btn" disabled={!recentCount} onClick={async () => { await clearRecents(); refresh(); toast('Recent files cleared') }}>Clear recent files{recentCount ? ` (${recentCount})` : ''}</button>

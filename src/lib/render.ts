@@ -104,3 +104,30 @@ export async function textBoxes(doc: PDFDocumentProxy, index: number, rot = 0): 
   }
   return out
 }
+
+export interface TextRun { str: string; x: number; y: number; w: number; h: number }
+const textCache = new WeakMap<PDFDocumentProxy, Map<number, Promise<TextRun[]>>>()
+/** The page's text runs, placed as fractions of the page (page rotation applied, y down). Cached per document. */
+export function pageText(doc: PDFDocumentProxy, index: number): Promise<TextRun[]> {
+  let m = textCache.get(doc)
+  if (!m) { m = new Map(); textCache.set(doc, m) }
+  let hit = m.get(index)
+  if (!hit) {
+    hit = (async () => {
+      const page = await doc.getPage(index + 1)
+      const vp = page.getViewport({ scale: 1 })
+      const tc = await page.getTextContent()
+      const out: TextRun[] = []
+      for (const it of tc.items as any[]) {
+        if (!it.str || !it.str.trim()) continue
+        const t = pdfjs.Util.transform(vp.transform, it.transform)
+        const fh = Math.hypot(t[2], t[3])
+        const w = (it.width || 0) * Math.hypot(t[0], t[1]) / (Math.hypot(it.transform[0], it.transform[1]) || 1)
+        out.push({ str: it.str, x: t[4] / vp.width, y: (t[5] - fh * 0.88) / vp.height, w: w / vp.width, h: (fh * 1.12) / vp.height })
+      }
+      return out
+    })()
+    m.set(index, hit)
+  }
+  return hit
+}

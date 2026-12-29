@@ -3,8 +3,7 @@ import { DndContext, closestCenter, KeyboardSensor, MouseSensor, TouchSensor, us
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import {
   ArrowLeft, Undo2, Redo2, Download, Share2, Plus, ScanLine, Minimize2, Scissors, LockKeyhole, ImageDown, RotateCw, RotateCcw,
-  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks, Signature, ClipboardList, EyeOff, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive
-} from 'lucide-react'
+  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks, Signature, ClipboardList, EyeOff, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive, BookOpen } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
 import { PageCard } from './PageCard'
@@ -21,11 +20,12 @@ interface Props {
   onScan: (at?: number) => void
   onAdd: (at?: number) => void
   onView: (key: string) => void
+  onRead: () => void
   intent: Intent
   clearIntent: () => void
 }
 
-export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, clearIntent }: Props) {
+export function Workspace({ openTool, onBack, onScan, onAdd, onView, onRead, intent, clearIntent }: Props) {
   const pages = useStore(s => s.pages)
   const sources = useStore(s => s.sources)
   const selected = useStore(s => s.selected)
@@ -165,6 +165,7 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, cle
           <input aria-label="File name" value={title} onChange={e => setTitle(e.target.value)} onBlur={() => S.rename(title)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
           <span>{lock && <><Lock size={11} style={{ verticalAlign: -1 }} /> Password on · </>}{info}</span>
         </div>
+        <button className="icon-btn" onClick={onRead} aria-label="Read" title="Read"><BookOpen size={19} /></button>
         <button className="icon-btn hide-sm" onClick={() => openTool('palette')} aria-label="Search tools" title="Search tools (Ctrl+K)"><Search size={19} /></button>
         <button className="icon-btn" onClick={S.undo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={19} /></button>
         <button className="icon-btn" onClick={S.redo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={19} /></button>

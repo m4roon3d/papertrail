@@ -12,9 +12,10 @@ export interface Settings {
   scanPaper: PaperChoice
   ocrLangs: string[]
   recents: boolean
+  readFirst: boolean
 }
 
-export const DEFAULTS: Settings = { theme: 'auto', autoCrop: true, scanFilter: 'auto', scanPaper: 'a4', ocrLangs: ['eng'], recents: true }
+export const DEFAULTS: Settings = { theme: 'auto', autoCrop: true, scanFilter: 'auto', scanPaper: 'a4', ocrLangs: ['eng'], recents: true, readFirst: true }
 const KEY = 'papertrail.settings'
 
 function read(): Settings {

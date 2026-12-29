@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export const isNative = Capacitor.isNativePlatform()
 
-export interface IncomingFile { path: string; name: string; mime: string }
+export interface IncomingFile { path: string; name: string; mime: string; via?: 'view' | 'share' }
 interface PapertrailFilesPlugin {
   getIncoming(): Promise<{ files: IncomingFile[] }>
   saveAs(o: { path: string; name: string; mime: string }): Promise<{ saved: boolean }>
@@ -78,17 +78,18 @@ export async function shareFile(bytes: Uint8Array, name: string, mime: string): 
   try { await navigator.share({ files: [file], title: name }); return true } catch { return false }
 }
 
-/** Files handed to the app from Android's Share or Open with menus. */
-export async function takeIncoming(): Promise<File[]> {
-  if (!isNative) return []
+/** Files handed to the app from Android's Share or Open with menus. `view` is true when they came from Open with. */
+export async function takeIncoming(): Promise<{ files: File[]; view: boolean }> {
+  if (!isNative) return { files: [], view: false }
   const { files } = await Native.getIncoming()
   const out: File[] = []
+  const view = files.length > 0 && files.every(f => f.via === 'view')
   for (const f of files) {
     const res = await fetch(Capacitor.convertFileSrc(f.path))
     const buf = await res.arrayBuffer()
     out.push(new File([buf], f.name, { type: f.mime }))
   }
-  return out
+  return { files: out, view }
 }
 
 export function onIncoming(cb: () => void) {

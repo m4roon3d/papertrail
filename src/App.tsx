@@ -7,6 +7,8 @@ import { Busy, PasswordPrompt, Toasts, askPassword, toast } from './ui/kit'
 import { SettingsSheet } from './ui/Settings'
 import { AboutSheet, CompressSheet, ImagesSheet, InfoSheet, MoreSheet, Palette, ProtectSheet, SaveSheet, SplitSheet } from './ui/tools'
 import { Viewer } from './ui/Viewer'
+import { Reader } from './ui/Reader'
+import { getSettings } from './lib/settings'
 import { Editor } from './ui/Editor'
 import { FormSheet, NumbersSheet, RedactSheet, WatermarkSheet } from './ui/tools3'
 import { Batch, ConvertSheet, OcrSheet, RecipesSheet } from './ui/tools4'
@@ -33,6 +35,7 @@ export default function App() {
   const cmpInput = useRef<HTMLInputElement>(null)
   const [about, setAbout] = useState(false)
   const [settings, setSettings] = useState(false)
+  const [reading, setReading] = useState<'outside' | 'inside' | null>(null)
   useEffect(() => { const f = () => setSettings(true); window.addEventListener('papertrail:settings', f); return () => window.removeEventListener('papertrail:settings', f) }, [])
   const [dragOver, setDragOver] = useState(false)
   const addInput = useRef<HTMLInputElement>(null)
@@ -57,16 +60,33 @@ export default function App() {
     }
   }, [])
 
+  // a single PDF picked in Open with opens for reading
+  const readable = (f: File[]) => getSettings().readFirst && f.length === 1 && (/pdf/i.test(f[0].type) || /\.pdf$/i.test(f[0].name))
+  const readFile = async (f: File[]) => {
+    const st = S.getState()
+    if (st.pages.length) {
+      if (st.past.length && !confirm(`Close the open file to read ${f[0].name}? Changes you haven’t saved will be lost.`)) { open(f, null, st.pages.length); return }
+      S.closeWorkspace()
+    }
+    setTool(null); setView(null); setEdit(null)
+    const r = await S.addFiles(f)
+    if (r.added) setReading('outside')
+    else toast(`Couldn’t open ${f[0].name}`, { err: true })
+  }
+  const readerBack = () => { if (reading === 'outside') leave(); else setReading(null) }
+
   // files shared to the app (Android Share / Open with, desktop file handler)
   useEffect(() => {
     const pull = async () => {
-      const files = await takeIncoming().catch(() => [])
-      if (files.length) open(files, null, S.getState().pages.length ? S.getState().pages.length : undefined)
+      const { files, view } = await takeIncoming().catch(() => ({ files: [] as File[], view: false }))
+      if (!files.length) return
+      if (view && readable(files)) { readFile(files); return }
+      open(files, null, S.getState().pages.length ? S.getState().pages.length : undefined)
     }
     console.info('papertrail: ready')
     pull()
     const off = onIncoming(pull)
-    onLaunchFiles(f => open(f))
+    onLaunchFiles(f => (readable(f) ? readFile(f) : open(f)))
     return off
   }, [open])
 
@@ -102,6 +122,7 @@ export default function App() {
     let h: any
     import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
       if (document.querySelector('.scrim')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
+      if (reading) { readerBack(); return }
       if (compare) { setCompare(null); return }
       if (batch) { setBatch(null); return }
       if (edit) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
@@ -118,7 +139,7 @@ export default function App() {
     const st = S.getState()
     if (st.past.length && !confirm('Close this file? Changes you haven’t saved will be lost.')) return
     S.closeWorkspace()
-    setTool(null)
+    setTool(null); setReading(null)
   }
   const onAdd = (at?: number) => { addAt.current = at; addInput.current?.click() }
   const close = useCallback(() => setTool(null), [])
@@ -137,8 +158,8 @@ export default function App() {
 
   return (
     <>
-      {hasDoc ? (
-        <Workspace openTool={openTool} onBack={leave} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
+      {hasDoc ? (reading ? null :
+        <Workspace openTool={openTool} onBack={leave} onRead={() => setReading('inside')} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
       ) : batch || compare ? null : (
         <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onSettings={() => setSettings(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} onCompare={startCompare} />
       )}
@@ -163,6 +184,7 @@ export default function App() {
       {tool === 'smart' && <SmartSheet onClose={close} onOcr={() => setTool('ocr')} />}
       {tool === 'cert' && <CertSheet onClose={close} />}
       {tool === 'pdfa' && <PdfASheet onClose={close} />}
+      {reading && hasDoc && <Reader onBack={readerBack} onEdit={() => setReading(null)} onShare={() => setTool('share')} />}
       {compare && <Compare a={compare.a} b={compare.b} onClose={() => setCompare(null)} />}
       <input ref={cmpInput} type="file" hidden accept="application/pdf,.pdf" onChange={async e => {
         const f = e.target.files?.[0]; e.target.value = ''

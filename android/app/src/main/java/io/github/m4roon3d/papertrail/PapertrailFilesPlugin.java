@@ -81,6 +81,7 @@ public class PapertrailFilesPlugin extends Plugin {
                 f.put("path", "file://" + out.getAbsolutePath());
                 f.put("name", name);
                 f.put("mime", mime);
+                f.put("via", Intent.ACTION_VIEW.equals(action) ? "view" : "share");
                 synchronized (pending) { pending.add(f); }
             } catch (Exception ignored) { }
         }

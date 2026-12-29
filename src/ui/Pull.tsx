@@ -16,7 +16,7 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown>) {
 
   useEffect(() => {
     const top = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0
-    const blocked = () => !!document.querySelector('.scrim, .scan, .viewer, .editor, .batch, .compare')
+    const blocked = () => !!document.querySelector('.scrim, .scan, .viewer, .editor, .batch, .compare, .reader')
     const down = (e: TouchEvent) => { start.current = !busy.current && e.touches.length === 1 && top() && !blocked() ? e.touches[0].clientY : null }
     const move = (e: TouchEvent) => {
       if (start.current == null) return
