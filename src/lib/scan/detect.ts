@@ -86,9 +86,10 @@ function toQuad(cv: any, contour: any): Quad | null {
  * how much brighter it is than its surroundings, and its size.
  * Returns corners in the source's pixel space, or null when nothing page-like is found.
  */
-export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea = 0.1): Quad | null {
+export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea = 0.05): Quad | null {
   const W = src.width, H = src.height
-  const s = Math.min(1, 560 / Math.max(W, H))
+  // always work at one size, so the filters below fit a page whatever the input size
+  const s = 560 / Math.max(W, H)
   const keep: any[] = []
   const mk = <T,>(m: T) => { keep.push(m); return m }
   try {
@@ -106,7 +107,10 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
     const gray = mk(cv.matFromArray(h, w, cv.CV_8UC1, grayA))
     const white = mk(cv.matFromArray(h, w, cv.CV_8UC1, whiteA))
     cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0)
-    cv.GaussianBlur(white, white, new cv.Size(7, 7), 0)
+    // close away dark text so a page reads as one bright sheet; its outline stays put
+    const kText = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11)); keep.push(kText)
+    cv.morphologyEx(white, white, cv.MORPH_CLOSE, kText)
+    cv.GaussianBlur(white, white, new cv.Size(5, 5), 0)
     // edges with thresholds that follow the picture's own brightness
     const sorted = Uint8Array.from(gray.data as Uint8Array).sort()
     const med = sorted[sorted.length >> 1]
@@ -152,6 +156,8 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
         if (x >= 0 && y >= 0 && x < w && y < h) inside.push(wd[(y | 0) * w + (x | 0)])
       }
       const inner = pct(inside, 0.75)
+      // with the text closed away, a page is one even sheet; a patterned cloth or a cluttered desk isn't
+      const even = inside.length ? inside.filter(v => v >= inner - 28).length / inside.length : 0
       let total = 0, sides = 0, low = 1
       for (let i = 0; i < 4; i++) {
         const a = q[i], b = q[(i + 1) % 4]
@@ -174,7 +180,7 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
         const c = Math.max(-0.5, Math.min(1, (here - pct(outside, 0.75)) / 40))
         total += c; sides++; low = Math.min(low, c)
       }
-      return sides ? { mean: total / sides, min: low } : { mean: 0.3, min: 0.3 }
+      return sides ? { mean: total / sides, min: low, even } : { mean: 0.3, min: 0.3, even }
     }
     const onFrame = (a: Pt, b: Pt) => (a[0] <= 3 && b[0] <= 3) || (a[1] <= 3 && b[1] <= 3) || (a[0] >= w - 4 && b[0] >= w - 4) || (a[1] >= h - 4 && b[1] >= h - 4)
     /** How much of each side has a real edge under it. Sides that run along the frame get partial credit. */
@@ -202,14 +208,16 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
     const consider = (q: Quad | null, fill: number, src: number) => {
       if (!q || !convex(q) || !angleOk(q)) return
       const qa = polyArea(q)
-      if (qa < area * minArea || qa > area * 0.97) return
+      // a page can run off the picture at one corner or two; it must still mostly be in view
+      const out = q.filter(p => p[0] < -2 || p[1] < -2 || p[0] > w + 2 || p[1] > h + 2).length
+      if (out > 2 || qa < area * minArea || qa > area * (out ? 1.5 : 0.97)) return
       const sides = q.map((p, k) => Math.hypot(q[(k + 1) % 4][0] - p[0], q[(k + 1) % 4][1] - p[1]))
       if (Math.min(...sides) < Math.min(w, h) * 0.1) return
       const fit = edgeFit(q)
       if (fit.frame >= 3 || fit.min < 0.35) return
       const con = contrastOf(q), contrast = con.mean
-      if (contrast < 0.1 || con.min < 0.05) return
-      const score = fit.mean * 2.5 + fit.min * 0.8 + contrast * 0.8 + con.min * 1.2 + (qa / area) * 0.5 + fill * 0.3
+      if (contrast < 0.1 || con.min < 0.05 || con.even < 0.55) return
+      const score = fit.mean * 2.5 + fit.min * 0.8 + contrast * 0.8 + con.min * 1.2 + con.even * 1.2 + (qa / area) * 0.5 + fill * 0.3
       cands.push({ q, score, ...({ v: src, fit: +fit.mean.toFixed(2), fmin: +fit.min.toFixed(2), contrast: +contrast.toFixed(2), af: +(qa / area).toFixed(2), fill: +fill.toFixed(2) } as any) })
     }
     for (const v of views) {
@@ -234,7 +242,7 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
     }
     // straight lines, which cope with clutter that touches the page; text is smoothed away first
     const smooth = mk(new cv.Mat())
-    cv.medianBlur(white, smooth, 9)
+    cv.medianBlur(white, smooth, 5)
     const pEdges = mk(new cv.Mat())
     cv.Canny(smooth, pEdges, 12, 36)
     const lines = mk(new cv.Mat())
@@ -268,15 +276,14 @@ export function detectQuad(cv: any, src: HTMLCanvasElement | ImageData, minArea 
       const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den
       return [x1 + t * (x2 - x1), y1 + t * (y2 - y1)]
     }
-    const inFrame = (p: Pt | null): p is Pt => !!p && p[0] > -w * 0.03 && p[1] > -h * 0.03 && p[0] < w * 1.03 && p[1] < h * 1.03
-    const clampP = (p: Pt): Pt => [Math.max(0, Math.min(w - 1, p[0])), Math.max(0, Math.min(h - 1, p[1]))]
+    const inFrame = (p: Pt | null): p is Pt => !!p && p[0] > -w * 0.25 && p[1] > -h * 0.25 && p[0] < w * 1.25 && p[1] < h * 1.25
     for (let i = 0; i < H2.length; i++) for (let j = i + 1; j < H2.length; j++) {
       const [t, b] = (H2[i].a[1] + H2[i].b[1]) < (H2[j].a[1] + H2[j].b[1]) ? [H2[i], H2[j]] : [H2[j], H2[i]]
       for (let k = 0; k < V2.length; k++) for (let m = k + 1; m < V2.length; m++) {
         const [l, r] = (V2[k].a[0] + V2[k].b[0]) < (V2[m].a[0] + V2[m].b[0]) ? [V2[k], V2[m]] : [V2[m], V2[k]]
         const c = [cross(t, l), cross(t, r), cross(b, r), cross(b, l)]
         if (!c.every(inFrame)) continue
-        consider((c as Pt[]).map(clampP) as Quad, 0.9, 9)
+        consider(c as Quad, 0.9, 9)
       }
     }
     if ((globalThis as any).__detectDebug) (globalThis as any).__detectDebug = []

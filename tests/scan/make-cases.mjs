@@ -22,7 +22,7 @@ export async function makeCases(p) {
           const len = 0.03 + rnd() * 0.08
           const p0 = [a[0] + ux[0] * w + vy[0] * t, a[1] + ux[1] * w + vy[1] * t]
           x.save(); x.translate(...p0); x.rotate(Math.atan2(ux[1], ux[0]))
-          x.fillRect(0, 0, Math.hypot(...ux) * len, Math.max(5, Math.hypot(...vy) * 0.012))
+          x.fillRect(0, 0, Math.hypot(...ux) * len, opts.thin ? 2 : Math.max(5, Math.hypot(...vy) * 0.012))
           x.restore()
           w += len + 0.015
         }
@@ -65,12 +65,20 @@ export async function makeCases(p) {
       ['other papers around', 'white', [[300, 350], [900, 330], [920, 1250], [320, 1270]], { shadow: 0.12, before: x => { for (let i = 0; i < 4; i++) clutter(x, 3) } }],
       ['held in a hand', 'cloth', [[230, 250], [980, 300], [950, 1400], [200, 1360]], { after: x => hand(x, [260, 1340]) }],
       ['page touching the top', 'wood', [[220, 0], [1000, 0], [990, 1350], [210, 1380]], {}],
+      ['small page far away', 'wood', [[470, 620], [760, 600], [780, 1010], [480, 1030]], { thin: true }],
+      ['turned 25 degrees', 'dark', [[420, 130], [1080, 440], [760, 1430], [100, 1110]], {}],
+      ['thin real-size text', 'grey', [[230, 240], [980, 260], [960, 1360], [210, 1340]], { thin: true, lines: 46, shadow: 0.12 }],
+      ['shadow across the page', 'wood', [[240, 260], [980, 280], [960, 1380], [220, 1360]], { after: x => { const g = x.createLinearGradient(0, 0, 700, 0); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 700, 1600) } }],
+      ['page with a photo on it', 'grey', [[220, 240], [990, 230], [1000, 1380], [210, 1390]], { shadow: 0.15, after: x => { x.fillStyle = '#3c4a3a'; x.fillRect(330, 500, 560, 420) } }],
+      ['warm light, cream paper', 'wood', [[250, 230], [970, 260], [950, 1370], [230, 1340]], { paper: '#e9dcbc' }],
+      ['no page: cluttered desk', 'wood', null, { before: x => clutter(x, 10) }],
+      ['no page: patterned cloth', 'cloth', null, { before: x => { x.fillStyle = 'rgba(240,230,200,.5)'; for (let i = 0; i < 40; i++) for (let j = 0; j < 30; j++) if ((i + j) % 2) x.fillRect(i * 32, j * 56, 32, 56) } }],
       ['patterned table cloth', 'cloth', [[260, 260], [960, 240], [990, 1350], [240, 1380]], { before: x => { x.fillStyle = 'rgba(240,230,200,.5)'; for (let i = 0; i < 40; i++) for (let j = 0; j < 30; j++) if ((i + j) % 2) x.fillRect(i * 32, j * 56, 32, 56) } }]
     ]
     for (const [name, b, pts, o] of defs) {
       const c = document.createElement('canvas'); c.width = W; c.height = H
       const x = c.getContext('2d')
-      bg(x, b); o.before?.(x); page(x, pts, o); o.after?.(x)
+      bg(x, b); o.before?.(x); if (pts) page(x, pts, o); o.after?.(x)
       // camera softness and noise
       const c2 = document.createElement('canvas'); c2.width = W; c2.height = H
       const y = c2.getContext('2d'); y.filter = 'blur(1.4px)'; y.drawImage(c, 0, 0)
@@ -82,6 +90,7 @@ export async function makeCases(p) {
 }
 /** How well two quads overlap (0 to 1), using corner distance relative to the page size. */
 export function score(q, pts, W = 1200, H = 1600) {
+  if (!pts) return q ? 0 : 1
   if (!q) return 0
   const clip = p => [Math.max(0, Math.min(W, p[0])), Math.max(0, Math.min(H, p[1]))]
   const d = Math.max(...q.map((p, i) => Math.hypot(p[0] - clip(pts[i])[0], p[1] - clip(pts[i])[1])))

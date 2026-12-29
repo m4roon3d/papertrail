@@ -190,11 +190,11 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
       let cv: any
       try { cv = (await loadCv()).cv; if (alive) setFinder('ready') } catch (e) { console.warn('page finder failed to start', e); if (alive) setFinder('failed'); return }
       if (v && v.videoWidth) {
-        const s = 480 / Math.max(v.videoWidth, v.videoHeight)
+        const s = 560 / Math.max(v.videoWidth, v.videoHeight)
         c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s)
         c.getContext('2d', { willReadFrequently: true })!.drawImage(v, 0, 0, c.width, c.height)
         let q: Quad | null = null
-        try { q = detectQuad(cv, c, 0.1) } catch { /* keep the last outline */ }
+        try { q = detectQuad(cv, c) } catch { /* keep the last outline */ }
         if (q) {
           const full = q.map(p => [p[0] / s, p[1] / s]) as Quad
           const near = shown && full.every((p, i) => Math.hypot(p[0] - shown![i][0], p[1] - shown![i][1]) < Math.max(v.videoWidth, v.videoHeight) * 0.08)
@@ -417,7 +417,7 @@ function Editor({ item, onCancel, onSave, onDelete }: { item: Item; onCancel: ()
           if (!isFull) { setQuad(fullQuad(item.w, item.h)); return }
           let q = item.found ?? null
           if (!q) {
-            try { const c = await blobToCanvas(item.blob); q = detectQuad((await loadCv()).cv, c, 0.06); c.width = c.height = 0 } catch { q = null }
+            try { const c = await blobToCanvas(item.blob); q = detectQuad((await loadCv()).cv, c); c.width = c.height = 0 } catch { q = null }
           }
           if (q) setQuad(q)
           else toast('I couldn’t find the page’s edges in this photo. Drag the corners to crop.')
