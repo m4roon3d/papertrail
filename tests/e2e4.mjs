@@ -75,7 +75,8 @@ const rail = (p, name) => p.getByRole('navigation', { name: 'Tools' }).getByRole
   await p.screenshot({ path: `${SHOTS}/desk-recipes.png` })
   await p.getByRole('button', { name: 'Run' }).click()
   await p.waitForSelector('.scrim', { state: 'detached', timeout: 120000 })
-  ok(/KB/.test(await p.locator('.toast').first().innerText().catch(() => '')), 'recipe runs on the open file')
+  const tt = await p.locator('.toast').allInnerTexts().catch(() => []); console.log('toasts:', JSON.stringify(tt))
+  ok(tt.some(t => /KB/.test(t)), 'recipe runs on the open file')
   await p.context().close()
 }
 

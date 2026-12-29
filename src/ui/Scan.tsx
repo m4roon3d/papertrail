@@ -293,8 +293,8 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
       <div className="controls">
         {last ? (
           <button className="stack" onClick={onReview} aria-label={`Review ${items.length} scanned ${items.length === 1 ? 'page' : 'pages'}`}>
-            {last.out ? <img src={last.out.url} alt="" /> : <span className="spin" style={{ display: 'block', margin: 'auto' }} />}
-            <b>{items.length}</b>
+            {last.out ? <img key={last.id} src={last.out.url} alt="" /> : <span className="spin" style={{ display: 'block', margin: 'auto' }} />}
+            <b key={items.length}>{items.length}</b>
           </button>
         ) : (
           <button className="icon-btn" style={{ justifySelf: 'start' }} onClick={onImport} aria-label="Pick photos from your gallery"><Images size={24} /></button>

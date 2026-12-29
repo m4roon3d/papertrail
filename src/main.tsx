@@ -13,3 +13,16 @@ if (!isNative) {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+
+// let the start-up splash finish its short animation, then fade it out
+const splash = document.getElementById('splash')
+if (splash) {
+  const at = (window as any).__splashAt ?? 0
+  const wait = Math.max(0, 900 - (performance.now() - at))
+  setTimeout(() => {
+    requestAnimationFrame(() => {
+      splash.classList.add('out')
+      setTimeout(() => splash.remove(), 400)
+    })
+  }, wait)
+}

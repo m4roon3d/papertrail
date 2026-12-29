@@ -385,3 +385,40 @@ select.input { appearance: auto; }
 .set-h { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 18px 0 4px; font-weight: 650; }
 .topline .badge { margin-left: auto; }
 .topline .gear { margin-left: 6px; }
+
+/* pull to refresh */
+.ptr { position: fixed; top: calc(var(--safe-t) + 8px); left: 50%; z-index: 30; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-lg); display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+.ptr:not(.pulling) { transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.ptr span { display: grid; place-items: center; transition: color .15s; }
+.ptr span.ready { color: var(--accent); }
+.ptr.busy span { color: var(--accent); animation: spin .8s linear infinite; }
+.ptr.done span { color: var(--ok); animation: pop .3s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes pop { from { transform: scale(.4) } }
+.home.pulled { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+
+/* gentle motion: things arrive rather than appear */
+@keyframes rise { from { opacity: 0; transform: translateY(12px) } }
+@keyframes fadein { from { opacity: 0 } }
+.home .topline, .home .hero, .home .drop { animation: rise .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.home .hero { animation-delay: .05s; }
+.home .drop { animation-delay: .1s; }
+.home .quick button { animation: rise .42s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(.14s + var(--i, 0) * 28ms); }
+.home .recipes > *, .home .recents > * { animation: rise .4s .3s cubic-bezier(.2,.8,.2,1) backwards; }
+.quick button:hover { transform: translateY(-2px); }
+.quick button:active { transform: scale(.97); }
+.recipe-card, .recent { transition: transform .12s, background .15s; }
+.recipe-card:active, .recent:active { transform: scale(.985); }
+.ws { animation: fadein .25s ease-out; }
+.ws .grid .card { animation: rise .35s cubic-bezier(.2,.8,.2,1) backwards; }
+.thumb img { animation: fadein .35s ease-out; }
+.card.sel .check { animation: pop .28s cubic-bezier(.2,.9,.3,1.5); }
+.icon-btn { transition: transform .1s, background .15s; }
+.icon-btn:active { transform: scale(.9); }
+.toggle input::after { transition: transform .22s cubic-bezier(.3,1.4,.5,1); }
+.scan svg.overlay polygon { animation: glow 1.6s ease-in-out infinite; transition: all .25s; }
+@keyframes glow { 50% { fill: rgba(217,98,43,.28); } }
+.stack b { animation: pop .35s cubic-bezier(.2,.9,.3,1.6); }
+.stack img { animation: land .4s cubic-bezier(.2,.8,.2,1.2); }
+@keyframes land { from { transform: translateY(-40px) scale(1.6) rotate(-6deg); opacity: .3 } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

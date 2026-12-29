@@ -29,7 +29,12 @@ export const getSettings = () => current
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
   current = { ...current, [k]: v }
   try { localStorage.setItem(KEY, JSON.stringify(current)) } catch { /* private mode */ }
-  if (k === 'theme') applyTheme()
+  if (k === 'theme') {
+    // cross-fade the whole screen when the look changes
+    const d = document as any
+    if (d.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) d.startViewTransition(applyTheme)
+    else applyTheme()
+  }
   subs.forEach(f => f())
 }
 

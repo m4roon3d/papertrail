@@ -197,7 +197,7 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
       const out = await runRecipe(await S.buildPlain(), r.steps, { password: pw, progress: setProg })
       if (out.ext === 'pdf') {
         await S.replaceAll(out.bytes)
-        if (out.notes.length) toast(`${r.name}: done, ${out.notes.join(', ')}.`, { action: { label: 'Undo', run: S.undo }, ms: 7000 })
+        if (out.notes.length) toast(`${r.name}: done. Now ${fmtBytes(out.bytes.length)}, ${out.notes.join(', ')}.`, { action: { label: 'Undo', run: S.undo }, ms: 7000 })
         else toast(`${r.name}: done. Now ${fmtBytes(out.bytes.length)}. Save to keep it.`, { action: { label: 'Undo', run: S.undo } })
       } else {
         const fname = `${name}.${out.ext}`

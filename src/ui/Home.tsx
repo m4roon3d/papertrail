@@ -3,6 +3,8 @@ import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole,
 import { listRecipes, summary, type Recipe } from '../lib/recipes'
 import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
 import { fmtBytes } from '../lib/util'
+import { usePullToRefresh, PullIndicator } from './Pull'
+import { isNative } from '../lib/platform'
 
 export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | 'ocr' | 'word' | 'compare' | null
 
@@ -38,6 +40,12 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
   useEffect(() => { listRecents().then(setRecents) }, [])
   const [recipes, setRecipes] = useState<Recipe[]>([])
   useEffect(() => { listRecipes().then(setRecipes) }, [])
+  const { pull, state } = usePullToRefresh(async () => {
+    const [r, rc] = await Promise.all([listRecents(), listRecipes()])
+    setRecents(r); setRecipes(rc)
+    // on the website, also look for a newer version of the app
+    if (!isNative) await navigator.serviceWorker?.getRegistration().then(g => g?.update()).catch(() => {})
+  })
   const batchInput = useRef<HTMLInputElement>(null)
   const batchRecipe = useRef<Recipe | undefined>(undefined)
 
@@ -47,7 +55,9 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
   }
 
   return (
-    <main className="home">
+    <>
+    <PullIndicator pull={pull} state={state} />
+    <main className={'home' + (state !== 'pulling' ? ' pulled' : '')} style={pull ? { transform: `translateY(${pull * 0.75}px)` } : undefined}>
       <div className="topline">
         <div className="brand"><img src="./icon.svg" alt="" /><span>papertrail<span className="dot">.</span></span></div>
         <span className="badge" title="Your files are processed on this device and never uploaded"><span className="pulse" />On this device</span>
@@ -73,8 +83,8 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
         onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) { if (pick.intent === 'compare') onCompare(f); else onFiles(f, pick.intent) } }} />
 
       <div className="quick">
-        {QUICK.map(q => (
-          <button key={q.id} onClick={() => open(q.accept, q.multi, q.intent)}>
+        {QUICK.map((q, i) => (
+          <button key={q.id} style={{ '--i': i } as any} onClick={() => open(q.accept, q.multi, q.intent)}>
             <span className="ic"><q.icon size={18} /></span>
             <b>{q.title}</b><span>{q.sub}</span>
           </button>
@@ -118,5 +128,6 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
         <button className="link" onClick={onAbout}>About papertrail</button>
       </footer>
     </main>
+    </>
   )
 }
