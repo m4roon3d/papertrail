@@ -7,8 +7,8 @@ android {
         applicationId "io.github.m4roon3d.papertrail"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("VERSION_CODE") ?: "1").toInteger()
-        versionName System.getenv("VERSION_NAME") ?: "0.1.0"
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName(System.getenv("VERSION_NAME") ?: "0.1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -21,10 +21,10 @@ android {
             // Your own key comes from GitHub secrets. Without it, a public test key is used,
             // so test builds still install over each other.
             def own = System.getenv("PAPERTRAIL_KEYSTORE")
-            storeFile own ? file(own) : file("test.keystore")
-            storePassword own ? System.getenv("PAPERTRAIL_KEYSTORE_PASSWORD") : "papertrail-test"
-            keyAlias own ? System.getenv("PAPERTRAIL_KEY_ALIAS") : "papertrail-test"
-            keyPassword own ? System.getenv("PAPERTRAIL_KEY_PASSWORD") : "papertrail-test"
+            storeFile(own ? file(own) : file("test.keystore"))
+            storePassword(own ? System.getenv("PAPERTRAIL_KEYSTORE_PASSWORD") : "papertrail-test")
+            keyAlias(own ? System.getenv("PAPERTRAIL_KEY_ALIAS") : "papertrail-test")
+            keyPassword(own ? System.getenv("PAPERTRAIL_KEY_PASSWORD") : "papertrail-test")
         }
     }
     buildTypes {
