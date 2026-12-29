@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
@@ -83,6 +84,7 @@ public class PapertrailFilesPlugin extends Plugin {
                 synchronized (pending) { pending.add(f); }
             } catch (Exception ignored) { }
         }
+        Log.i("PapertrailFiles", "received " + pending.size() + " file(s) from " + action);
         // stop the same files being added again when the screen turns
         intent.setAction("io.github.m4roon3d.papertrail.HANDLED");
         return true;
@@ -112,6 +114,7 @@ public class PapertrailFilesPlugin extends Plugin {
         JSArray arr = new JSArray();
         synchronized (pending) {
             for (JSObject f : pending) arr.put(f);
+            if (!pending.isEmpty()) Log.i("PapertrailFiles", "handed " + pending.size() + " file(s) to the app");
             pending.clear();
         }
         JSObject r = new JSObject();
