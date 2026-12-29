@@ -1,5 +1,6 @@
 import { get, set, del } from 'idb-keyval'
 import { uid } from './util'
+import { getSettings } from './settings'
 
 export interface Recent { id: string; name: string; size: number; pages: number; at: number }
 const LIST = 'recents-v1'
@@ -11,7 +12,7 @@ export async function listRecents(): Promise<Recent[]> {
 }
 
 export async function addRecent(name: string, bytes: Uint8Array, pages: number): Promise<void> {
-  if (bytes.length > 60 * 1024 * 1024) return
+  if (!getSettings().recents || bytes.length > 60 * 1024 * 1024) return
   let list = (await listRecents()).filter(r => r.name !== name)
   const r: Recent = { id: uid('r'), name, size: bytes.length, pages, at: Date.now() }
   await set('file:' + r.id, bytes)

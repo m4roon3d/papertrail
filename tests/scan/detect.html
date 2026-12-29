@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><body>
+<script type="module">
+import { detectQuad, loadCv } from '/src/lib/scan/detect.ts'
+window.ready = loadCv().then(() => true)
+window.detect = async (url, minArea) => {
+  const { cv } = await loadCv()
+  const img = new Image(); img.src = url; await img.decode()
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+  c.getContext('2d').drawImage(img, 0, 0)
+  window.__detectDebug = window.DEBUG ? 1 : 0
+  const t = performance.now()
+  const q = detectQuad(cv, c, minArea)
+  return { q, ms: performance.now() - t, dbg: window.__detectDebug, lines: window.__lines }
+}
+</script>

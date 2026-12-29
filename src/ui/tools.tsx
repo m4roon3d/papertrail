@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
-import { Eye, EyeOff, FilePlus, Signature, ClipboardList, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive, ImageDown, Info, ListChecks, LockKeyhole, Minimize2, Plus, RotateCw, ScanLine, Scissors, Share2, Download, ArrowDownUp, Search } from 'lucide-react'
+import { Settings, Eye, EyeOff, FilePlus, Signature, ClipboardList, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive, ImageDown, Info, ListChecks, LockKeyhole, Minimize2, Plus, RotateCw, ScanLine, Scissors, Share2, Download, ArrowDownUp, Search } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
 import { Progress, Seg, Sheet, Toggle, toast } from './kit'
@@ -334,7 +334,8 @@ export function MoreSheet({ onClose, openTool, onScan, onAdd }: { onClose: () =>
     [ListChecks, 'Select pages', () => { S.setSelected(new Set([pages[0].key])); onClose(); toast('Tap pages to select them. Long-press and drag to move.') }],
     [Plus, 'Add files', () => { onClose(); onAdd() }],
     [ScanLine, 'Scan more pages', () => { onClose(); onScan() }],
-    [Info, 'File details', () => openTool('info')]
+    [Info, 'File details', () => openTool('info')],
+    [Settings, 'Settings', () => { onClose(); window.dispatchEvent(new Event('papertrail:settings')) }]
   ]
   return (
     <Sheet title="More" onClose={onClose}>
@@ -404,6 +405,7 @@ export function Palette({ onClose, openTool, onScan, onAdd }: { onClose: () => v
     { icon: LockKeyhole, label: 'Password', run: () => openTool('protect') },
     { icon: ImageDown, label: 'Save as images', run: () => openTool('images') },
     { icon: Plus, label: 'Add files', keys: 'Ctrl O', run: () => { onClose(); onAdd() } },
+    { icon: Settings, label: 'Settings', run: () => { onClose(); window.dispatchEvent(new Event('papertrail:settings')) } },
     { icon: ScanLine, label: 'Scan pages', run: () => { onClose(); onScan() } },
     { icon: RotateCw, label: 'Turn right', keys: 'R', run: () => { S.rotate(all(true), 90); onClose() } },
     { icon: ArrowDownUp, label: 'Reverse order', run: () => { S.reverse(all(true)); onClose() } },

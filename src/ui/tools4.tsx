@@ -1,3 +1,4 @@
+import { getSettings } from '../lib/settings'
 import { useEffect, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
 import { ArrowDown, ArrowUp, Check, FileText, FileType2, Play, Plus, Share2, Trash2, Download, X, ScanText } from 'lucide-react'
@@ -15,7 +16,7 @@ import { looksScanned, openPdf } from '../lib/render'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 /* ---------------- language picker ---------------- */
-function LangPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+export function LangPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const [have, setHave] = useState<Record<string, boolean>>({ eng: true })
   useEffect(() => { Promise.all(LANGS.map(async l => [l.code, await hasLang(l.code)] as const)).then(r => setHave(Object.fromEntries(r))) }, [])
   return (
@@ -37,7 +38,7 @@ function LangPicker({ value, onChange }: { value: string[]; onChange: (v: string
 /* ---------------- OCR ---------------- */
 export function OcrSheet({ onClose }: { onClose: () => void }) {
   const selCount = useStore(s => s.selected.size)
-  const [langs, setLangs] = useState<string[]>(['eng'])
+  const [langs, setLangs] = useState<string[]>(() => getSettings().ocrLangs)
   const [force, setForce] = useState(false)
   const [only, setOnly] = useState(false)
   const [prog, setProg] = useState<{ v: number | null; msg: string } | null>(null)
@@ -77,7 +78,7 @@ export function ConvertSheet({ onClose, initial = 'docx' }: { onClose: () => voi
   const [as, setAs] = useState<'docx' | 'txt'>(initial)
   const [scanned, setScanned] = useState<boolean | null>(null)
   const [readFirst, setReadFirst] = useState(true)
-  const [langs, setLangs] = useState<string[]>(['eng'])
+  const [langs, setLangs] = useState<string[]>(() => getSettings().ocrLangs)
   const [prog, setProg] = useState<string | null>(null)
   useEffect(() => { (async () => { const { doc } = await openPdf(await S.buildPlain()); setScanned(await looksScanned(doc)); (doc as any).destroy?.() })().catch(() => setScanned(false)) }, [])
   const go = async (share: boolean) => {

@@ -6,6 +6,7 @@ import { mu } from '../lib/mu'
 import { imagesToPdf, type PaperChoice, type PreparedImage } from '../lib/engine'
 import { uid } from '../lib/util'
 import { toast } from './kit'
+import { getSettings } from '../lib/settings'
 
 type Mode = 'doc' | 'photo'
 interface Item {
@@ -15,6 +16,7 @@ interface Item {
   h: number
   quad: Quad
   auto: boolean
+  found?: Quad
   filter: Filter
   rot: number
   mode: Mode
@@ -34,12 +36,22 @@ async function blobToCanvas(blob: Blob, max = MAX_SIDE): Promise<HTMLCanvasEleme
 }
 const toBlob = (c: HTMLCanvasElement, type = 'image/jpeg', q = 0.9) => new Promise<Blob>(r => c.toBlob(b => r(b!), type, q))
 
-async function makeItem(src: Blob | HTMLCanvasElement, mode: Mode): Promise<Item> {
+/** The page outline the live camera view last showed, in the video frame's pixels. */
+export interface Hint { quad: Quad; w: number; h: number }
+
+async function makeItem(src: Blob | HTMLCanvasElement, mode: Mode, hint?: Hint | null): Promise<Item> {
   const c = src instanceof HTMLCanvasElement ? src : await blobToCanvas(src)
   let quad: Quad | null = null
-  if (mode === 'doc') { try { quad = detectQuad((await loadCv()).cv, c) } catch (e) { console.warn('auto crop unavailable', e) } }
+  if (mode === 'doc' && getSettings().autoCrop) {
+    try { quad = detectQuad((await loadCv()).cv, c) } catch (e) { console.warn('auto crop unavailable', e) }
+    // the photo didn't give a clear outline, but the camera view had one a moment ago: use that
+    if (!quad && hint && Math.abs(hint.w / hint.h - c.width / c.height) < 0.03) {
+      const k = c.width / hint.w
+      quad = hint.quad.map(p => [p[0] * k, p[1] * k]) as Quad
+    }
+  }
   const blob = await toBlob(c, 'image/jpeg', 0.93)
-  const it: Item = { id: uid('scan'), blob, w: c.width, h: c.height, quad: quad ?? fullQuad(c.width, c.height), auto: !!quad, filter: mode === 'doc' ? 'auto' : 'original', rot: 0, mode }
+  const it: Item = { id: uid('scan'), blob, w: c.width, h: c.height, quad: quad ?? fullQuad(c.width, c.height), auto: !!quad, found: quad ?? undefined, filter: mode === 'doc' ? getSettings().scanFilter : 'original', rot: 0, mode }
   c.width = c.height = 0
   return it
 }
@@ -89,8 +101,8 @@ export function Scan({ onClose, onDone }: { onClose: () => void; onDone: (bytes:
     } catch (e: any) { toast('Couldn’t process that page: ' + e.message, { err: true }) }
   }, [])
 
-  const add = useCallback(async (src: Blob | HTMLCanvasElement) => {
-    const it = await makeItem(src, mode)
+  const add = useCallback(async (src: Blob | HTMLCanvasElement, hint?: Hint | null) => {
+    const it = await makeItem(src, mode, hint)
     setItems(list => [...list, it])
     update(it)
     return it
@@ -134,7 +146,7 @@ export function Scan({ onClose, onDone }: { onClose: () => void; onDone: (bytes:
 
 function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview }: {
   mode: Mode; setMode: (m: Mode) => void; items: Item[]; onClose: () => void
-  onShot: (c: Blob | HTMLCanvasElement) => Promise<Item>; onImport: () => void; onReview: () => void
+  onShot: (c: Blob | HTMLCanvasElement, hint?: Hint | null) => Promise<Item>; onImport: () => void; onReview: () => void
 }) {
   const video = useRef<HTMLVideoElement>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
@@ -160,29 +172,46 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
   useEffect(() => () => stream?.getTracks().forEach(t => t.stop()), [stream])
   useEffect(() => { if (video.current && stream) { video.current.srcObject = stream; video.current.play().catch(() => {}) } }, [stream])
 
-  // live outline of the page
+  // live outline of the page: steadied over a few frames so it doesn't flicker
+  const [finder, setFinder] = useState<'off' | 'loading' | 'ready' | 'failed'>('off')
+  const live = useRef<Hint | null>(null)
+  const autoCrop = getSettings().autoCrop
   useEffect(() => {
-    if (!stream || mode !== 'doc') { setQuad(null); return }
+    if (!stream || mode !== 'doc' || !autoCrop) { setQuad(null); live.current = null; setFinder('off'); return }
     let alive = true
     const c = document.createElement('canvas')
     let timer = 0
+    let shown: Quad | null = null
+    let misses = 0, hits = 0
+    setFinder('loading')
     const tick = async () => {
       const v = video.current
       if (!alive) return
+      let cv: any
+      try { cv = (await loadCv()).cv; if (alive) setFinder('ready') } catch (e) { console.warn('page finder failed to start', e); if (alive) setFinder('failed'); return }
       if (v && v.videoWidth) {
         const s = 480 / Math.max(v.videoWidth, v.videoHeight)
         c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s)
         c.getContext('2d', { willReadFrequently: true })!.drawImage(v, 0, 0, c.width, c.height)
-        try {
-          const q = detectQuad((await loadCv()).cv, c, 0.15)
-          if (alive) setQuad(q ? (q.map(p => [p[0] / s, p[1] / s]) as Quad) : null)
-        } catch { /* ignore */ }
+        let q: Quad | null = null
+        try { q = detectQuad(cv, c, 0.1) } catch { /* keep the last outline */ }
+        if (q) {
+          const full = q.map(p => [p[0] / s, p[1] / s]) as Quad
+          const near = shown && full.every((p, i) => Math.hypot(p[0] - shown![i][0], p[1] - shown![i][1]) < Math.max(v.videoWidth, v.videoHeight) * 0.08)
+          hits = near || !shown ? hits + 1 : 1
+          misses = 0
+          // ease toward a nearby outline; jump to a new one only once it's been seen twice
+          if (near) shown = shown!.map((p, i) => [p[0] * 0.4 + full[i][0] * 0.6, p[1] * 0.4 + full[i][1] * 0.6]) as Quad
+          else if (!shown || hits >= 2) shown = full
+        } else if (++misses >= 3) { shown = null; hits = 0 }
+        live.current = shown ? { quad: shown, w: v.videoWidth, h: v.videoHeight } : null
+        if (alive) setQuad(shown)
       }
-      timer = window.setTimeout(tick, 380)
+      timer = window.setTimeout(tick, 300)
     }
     tick()
     return () => { alive = false; clearTimeout(timer) }
-  }, [stream, mode])
+  }, [stream, mode, autoCrop])
 
   const shoot = async () => {
     const v = video.current
@@ -194,16 +223,25 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
       let src: Blob | HTMLCanvasElement
       const track = stream.getVideoTracks()[0]
       const IC = (window as any).ImageCapture
+      const hint = live.current
       try {
         if (!IC) throw 0
-        src = await new IC(track).takePhoto()
+        const photo: Blob = await new IC(track).takePhoto()
+        if (hint) {
+          // some phones take photos with a different shape from the preview; then the outline seen live wouldn't line up
+          const b = await createImageBitmap(photo)
+          const same = Math.abs(b.width / b.height - v.videoWidth / v.videoHeight) < 0.03
+          b.close()
+          if (!same) throw 0
+        }
+        src = photo
       } catch {
         const c = document.createElement('canvas')
         c.width = v.videoWidth; c.height = v.videoHeight
         c.getContext('2d')!.drawImage(v, 0, 0)
         src = c
       }
-      await onShot(src)
+      await onShot(src, hint)
     } catch (e: any) {
       toast('The photo didn’t work. Try again.', { err: true })
     } finally { setBusy(false) }
@@ -246,7 +284,11 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
             {flash > 0 && <div key={flash} className="flash" />}
           </div>
         )}
-        {!err && stream && <span className="hint">{mode === 'doc' ? (quad ? 'Page found. Hold steady and tap the button' : 'Point at a page on a darker surface') : 'Tap the button to take a photo'}</span>}
+        {!err && stream && <span className="hint">{mode !== 'doc' ? 'Tap the button to take a photo'
+          : !autoCrop ? 'Take the photo, then drag the corners to crop'
+          : finder === 'loading' ? 'Getting the page finder ready…'
+          : finder === 'failed' ? 'The page finder couldn’t start here. Drag the corners after each photo'
+          : quad ? 'Page found. Hold steady and tap the button' : 'Looking for the page. A darker surface helps'}</span>}
       </div>
       <div className="controls">
         {last ? (
@@ -269,7 +311,7 @@ function Review({ items, mode, onBack, onEdit, onDelete, onMove, onDone, onClose
   items: Item[]; mode: Mode; onBack: () => void; onEdit: (id: string) => void; onDelete: (id: string) => void
   onMove: (id: string, d: number) => void; onDone: (p: PaperChoice) => Promise<void>; onClose: () => void
 }) {
-  const [paper, setPaper] = useState<PaperChoice>(mode === 'doc' ? 'a4' : 'fit')
+  const [paper, setPaper] = useState<PaperChoice>(mode === 'doc' ? getSettings().scanPaper : 'fit')
   const [busy, setBusy] = useState(false)
   const waiting = items.some(i => !i.out)
   return (
@@ -371,7 +413,15 @@ function Editor({ item, onCancel, onSave, onDelete }: { item: Item; onCancel: ()
         {(Object.keys(FILTER_LABEL) as Filter[]).map(f => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}
       </div>
       <div style={{ display: 'flex', gap: 10, padding: '4px 16px calc(16px + var(--safe-b))' }}>
-        <button className="btn" style={{ flex: 1 }} onClick={() => setQuad(isFull && item.auto ? item.quad : fullQuad(item.w, item.h))}>{isFull ? 'Auto crop' : 'No crop'}</button>
+        <button className="btn" style={{ flex: 1 }} onClick={async () => {
+          if (!isFull) { setQuad(fullQuad(item.w, item.h)); return }
+          let q = item.found ?? null
+          if (!q) {
+            try { const c = await blobToCanvas(item.blob); q = detectQuad((await loadCv()).cv, c, 0.06); c.width = c.height = 0 } catch { q = null }
+          }
+          if (q) setQuad(q)
+          else toast('I couldn’t find the page’s edges in this photo. Drag the corners to crop.')
+        }}>{isFull ? 'Auto crop' : 'No crop'}</button>
         <button className="btn accent" style={{ flex: 1 }} onClick={() => onSave({ ...item, quad, filter, rot })}><Check size={18} />Done</button>
       </div>
     </>

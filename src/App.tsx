@@ -4,6 +4,7 @@ import { useStore } from './lib/store'
 import { Home, type Intent } from './ui/Home'
 import { Workspace, type Tool } from './ui/Workspace'
 import { Busy, PasswordPrompt, Toasts, askPassword, toast } from './ui/kit'
+import { SettingsSheet } from './ui/Settings'
 import { AboutSheet, CompressSheet, ImagesSheet, InfoSheet, MoreSheet, Palette, ProtectSheet, SaveSheet, SplitSheet } from './ui/tools'
 import { Viewer } from './ui/Viewer'
 import { Editor } from './ui/Editor'
@@ -31,6 +32,8 @@ export default function App() {
   const [compare, setCompare] = useState<{ a: { name: string; bytes: Uint8Array }; b: { name: string; bytes: Uint8Array } } | null>(null)
   const cmpInput = useRef<HTMLInputElement>(null)
   const [about, setAbout] = useState(false)
+  const [settings, setSettings] = useState(false)
+  useEffect(() => { const f = () => setSettings(true); window.addEventListener('papertrail:settings', f); return () => window.removeEventListener('papertrail:settings', f) }, [])
   const [dragOver, setDragOver] = useState(false)
   const addInput = useRef<HTMLInputElement>(null)
   const addAt = useRef<number | undefined>(undefined)
@@ -137,7 +140,7 @@ export default function App() {
       {hasDoc ? (
         <Workspace openTool={openTool} onBack={leave} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
       ) : batch || compare ? null : (
-        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} onCompare={startCompare} />
+        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onSettings={() => setSettings(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} onCompare={startCompare} />
       )}
       <input ref={addInput} type="file" hidden multiple accept="application/pdf,.pdf,image/*"
         onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) open(f, null, addAt.current ?? S.getState().pages.length) }} />
@@ -169,6 +172,7 @@ export default function App() {
       }} />
       {batch && <Batch files={batch.files} recipe={batch.recipe} onClose={() => setBatch(null)} />}
       {about && <AboutSheet onClose={() => setAbout(false)} />}
+      {settings && <SettingsSheet onClose={() => setSettings(false)} onAbout={() => setAbout(true)} />}
 
       {view && <Viewer startKey={view} onClose={() => setView(null)} onMarkup={k => markup(k)} />}
       {edit && hasDoc && <Editor startKey={edit} onClose={() => setEdit(null)} />}

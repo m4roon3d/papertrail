@@ -2,5 +2,6 @@
   "appId": "io.github.m4roon3d.papertrail",
   "appName": "papertrail",
   "webDir": "dist",
-  "android": { "backgroundColor": "#f6f3ee" }
+  "android": { "backgroundColor": "#f6f3ee" },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover" } }
 }

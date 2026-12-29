@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight, GitCompare } from 'lucide-react'
+import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight, GitCompare, Settings } from 'lucide-react'
 import { listRecipes, summary, type Recipe } from '../lib/recipes'
 import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
 import { fmtBytes } from '../lib/util'
@@ -30,7 +30,7 @@ const ago = (t: number) => {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-export function Home({ onFiles, onScan, onAbout, onBatch, onCompare }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void; onBatch: (f: File[], r?: Recipe) => void; onCompare: (f: File[]) => void }) {
+export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void; onSettings: () => void; onBatch: (f: File[], r?: Recipe) => void; onCompare: (f: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [pick, setPick] = useState<{ accept: string; multi: boolean; intent: Intent }>({ accept: 'application/pdf,.pdf,image/*', multi: true, intent: null })
   const [over, setOver] = useState(false)
@@ -51,6 +51,7 @@ export function Home({ onFiles, onScan, onAbout, onBatch, onCompare }: { onFiles
       <div className="topline">
         <div className="brand"><img src="./icon.svg" alt="" /><span>papertrail<span className="dot">.</span></span></div>
         <span className="badge" title="Your files are processed on this device and never uploaded"><span className="pulse" />On this device</span>
+        <button className="icon-btn gear" onClick={onSettings} aria-label="Settings"><Settings size={20} /></button>
       </div>
       <section className="hero">
         <h1>Every PDF job,<br />right on your device.</h1>

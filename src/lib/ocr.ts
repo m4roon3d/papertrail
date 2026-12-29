@@ -1,5 +1,5 @@
 import { createWorker, OEM, type Worker } from 'tesseract.js'
-import { get, set } from 'idb-keyval'
+import { get, set, del } from 'idb-keyval'
 import {
   PDFDocument, PDFHexString, PDFString, PDFArray, PDFRef, PDFName,
   beginText, endText, setFontAndSize, setTextRenderingMode, TextRenderingMode, setCharacterSqueeze, setTextMatrix, showText
@@ -30,6 +30,8 @@ const base = () => new URL('ocr/', document.baseURI).href
 // so papertrail puts it there itself: English from the app, others downloaded once.
 const CACHE = 'papertrail-ocr'
 const KEY = (l: string) => `${CACHE}/${l}.traineddata`
+
+export async function removeLang(code: string) { if (code !== 'eng') await del(KEY(code)).catch(() => {}) }
 
 export async function hasLang(code: string) {
   return code === 'eng' || !!(await get(KEY(code)).catch(() => null))
