@@ -63,6 +63,7 @@ export function SettingsSheet({ onClose, onAbout }: { onClose: () => void; onAbo
 
       <h3 className="set-h">Scanning</h3>
       <Toggle label="Find and crop the page by itself" hint="Outlines the page in the camera and crops each photo to it. You can still adjust the corners." checked={st.autoCrop} onChange={v => setSetting('autoCrop', v)} />
+      <Toggle label="Take the photo by itself" hint="When the page has been steady for a moment, the scanner takes the photo. You can also turn this off with Auto in the scanner." checked={st.autoShutter} onChange={v => setSetting('autoShutter', v)} />
       <div className="field">
         <span>Clean-up for documents</span>
         <Seg label="Clean-up for documents" value={st.scanFilter} onChange={v => setSetting('scanFilter', v)}

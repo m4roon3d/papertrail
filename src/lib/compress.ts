@@ -31,7 +31,7 @@ export async function compressLevel(bytes: Uint8Array, level: Level, gray: boole
  */
 export async function compressToTarget(
   bytes: Uint8Array, target: number, gray: boolean, strip: boolean, allowFlatten: boolean,
-  progress: (step: number, total: number) => void
+  progress: (step: number, total: number, size?: number) => void
 ): Promise<CompressResult> {
   if (bytes.length <= target && !gray && !strip) return { bytes, reached: true, flattened: false }
   const total = LADDER.length + (allowFlatten ? FLAT.length : 0)
@@ -44,6 +44,7 @@ export async function compressToTarget(
     if (!cache.has(i)) {
       progress(++step, total)
       cache.set(i, await mu.compress(bytes, { maxPx: LADDER[i][0], quality: LADDER[i][1], gray, strip }))
+      progress(step, total, cache.get(i)!.length)
     }
     return cache.get(i)!
   }
@@ -62,6 +63,7 @@ export async function compressToTarget(
     for (const [dpi, q] of FLAT) {
       progress(++step, total)
       const r = await mu.flatten(bytes, { dpi, quality: q, gray })
+      progress(step, total, r.length)
       if (r.length < best.length) { best = r; bestFlat = true }
       if (r.length <= target) return { bytes: r, reached: true, flattened: true }
     }

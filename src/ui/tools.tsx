@@ -3,7 +3,7 @@ import { zipSync } from 'fflate'
 import { Settings, Eye, EyeOff, FilePlus, Signature, ClipboardList, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive, ImageDown, Info, ListChecks, LockKeyhole, Minimize2, Plus, RotateCw, ScanLine, Scissors, Share2, Download, ArrowDownUp, Search } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
-import { Progress, Seg, Sheet, Toggle, toast } from './kit'
+import { Progress, Seg, Sheet, Toggle, toast, CountBytes } from './kit'
 import { LEVELS, compressLevel, compressToTarget, type Level } from '../lib/compress'
 import { fmtBytes, parseRanges } from '../lib/util'
 import { openPdf, pageCanvas, pageImage } from '../lib/render'
@@ -26,6 +26,7 @@ export function CompressSheet({ onClose }: { onClose: () => void }) {
   const [strip, setStrip] = useState(true)
   const [flatten, setFlatten] = useState(true)
   const [running, setRunning] = useState<number | null | false>(false)
+  const [tried, setTried] = useState<{ before: number; now: number } | null>(null)
   const [res, setRes] = useState<{ before: number; after: Uint8Array; reached: boolean; flattened: boolean; thumb?: string } | null>(null)
   const target = Math.round(parseFloat(kb || '0') * (unit === 'MB' ? 1024 * 1024 : 1024))
 
@@ -33,9 +34,10 @@ export function CompressSheet({ onClose }: { onClose: () => void }) {
     setRunning(null)
     try {
       const before = await S.buildPlain()
+      setTried(null)
       const r = mode === 'level'
         ? await compressLevel(before, level, gray, strip)
-        : await compressToTarget(before, target, gray, strip, flatten, (i, t) => setRunning(i / t))
+        : await compressToTarget(before, target, gray, strip, flatten, (i, t, size) => { setRunning(i / t); if (size) setTried({ before: before.length, now: size }) })
       let thumb: string | undefined
       try { const { doc } = await openPdf(r.bytes); thumb = await pageImage(doc, 'preview' + Date.now(), 0, 120) } catch { /* preview optional */ }
       setRes({ before: before.length, after: r.bytes, reached: r.reached, flattened: r.flattened, thumb })
@@ -52,7 +54,7 @@ export function CompressSheet({ onClose }: { onClose: () => void }) {
         <div className="result">
           {res.thumb ? <img src={res.thumb} alt="First page after compressing" /> : <span />}
           <div>
-            <div className="big"><s>{fmtBytes(res.before)}</s>{fmtBytes(res.after.length)}</div>
+            <div className="big"><s>{fmtBytes(res.before)}</s><CountBytes from={res.before} value={res.after.length} ms={900} /></div>
             {!same && <div className="delta">{pct}% smaller</div>}
           </div>
         </div>
@@ -98,6 +100,7 @@ export function CompressSheet({ onClose }: { onClose: () => void }) {
       <Toggle label="Black and white" hint="Smaller, good for forms and receipts" checked={gray} onChange={setGray} />
       <Toggle label="Remove hidden details" hint="Author, app names and edit history" checked={strip} onChange={setStrip} />
       {running !== false && <Progress value={running} />}
+      {running !== false && tried && <p className="trying" aria-live="polite">Trying a version of <CountBytes from={tried.before} value={tried.now} /> {mode === 'target' ? `for under ${fmtBytes(target)}` : ''}</p>}
       <div className="actions">
         <button className="btn primary" onClick={run} disabled={running !== false || (mode === 'target' && target < 10 * 1024)}>
           {running !== false ? 'Compressing…' : 'Compress'}

@@ -1,3 +1,4 @@
+import { buzz } from '../lib/haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DndContext, closestCenter, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -54,6 +55,7 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, onRead, int
     const s = new Set(S.getState().selected)
     s.has(key) ? s.delete(key) : s.add(key)
     anchor.current = key
+    buzz('select')
     S.setSelected(s)
   }, [])
 
@@ -73,7 +75,7 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, onRead, int
     }
   }, [fine, toggle, onView])
 
-  const onDragStart = (_e: DragStartEvent) => { if (navigator.vibrate) navigator.vibrate(8) }
+  const onDragStart = (_e: DragStartEvent) => buzz('tap')
   const onDragEnd = (e: DragEndEvent) => {
     dragged.current = Date.now()
     const { active, over, delta } = e

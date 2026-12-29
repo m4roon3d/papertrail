@@ -6,7 +6,8 @@ import { mu } from '../lib/mu'
 import { imagesToPdf, type PaperChoice, type PreparedImage } from '../lib/engine'
 import { uid } from '../lib/util'
 import { toast } from './kit'
-import { getSettings } from '../lib/settings'
+import { getSettings, setSetting } from '../lib/settings'
+import { buzz } from '../lib/haptics'
 
 type Mode = 'doc' | 'photo'
 interface Item {
@@ -23,7 +24,7 @@ interface Item {
   out?: { url: string; bytes: Uint8Array; w: number; h: number }
 }
 
-const MAX_SIDE = 3000
+const MAX_SIDE = 4096
 
 async function blobToCanvas(blob: Blob, max = MAX_SIDE): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' } as any)
@@ -39,15 +40,17 @@ const toBlob = (c: HTMLCanvasElement, type = 'image/jpeg', q = 0.9) => new Promi
 /** The page outline the live camera view last showed, in the video frame's pixels. */
 export interface Hint { quad: Quad; w: number; h: number }
 
-async function makeItem(src: Blob | HTMLCanvasElement, mode: Mode, hint?: Hint | null): Promise<Item> {
+export async function makeItem(src: Blob | HTMLCanvasElement, mode: Mode, hint?: Hint | null): Promise<Item> {
   const c = src instanceof HTMLCanvasElement ? src : await blobToCanvas(src)
   let quad: Quad | null = null
   if (mode === 'doc' && getSettings().autoCrop) {
     try { quad = detectQuad((await loadCv()).cv, c) } catch (e) { console.warn('auto crop unavailable', e) }
-    // the photo didn't give a clear outline, but the camera view had one a moment ago: use that
-    if (!quad && hint && Math.abs(hint.w / hint.h - c.width / c.height) < 0.03) {
-      const k = c.width / hint.w
-      quad = hint.quad.map(p => [p[0] * k, p[1] * k]) as Quad
+    // the photo didn't give a clear outline, but the camera view had one a moment ago: use that.
+    // The preview is usually the middle of the photo, cut to a wider or taller shape.
+    if (!quad && hint) {
+      const k = Math.min(c.width / hint.w, c.height / hint.h)
+      const ox = (c.width - hint.w * k) / 2, oy = (c.height - hint.h * k) / 2
+      quad = hint.quad.map(p => [ox + p[0] * k, oy + p[1] * k]) as Quad
     }
   }
   const blob = await toBlob(c, 'image/jpeg', 0.93)
@@ -56,7 +59,7 @@ async function makeItem(src: Blob | HTMLCanvasElement, mode: Mode, hint?: Hint |
   return it
 }
 
-async function processItem(it: Item): Promise<NonNullable<Item['out']>> {
+export async function processItem(it: Item): Promise<NonNullable<Item['out']>> {
   const c = await blobToCanvas(it.blob)
   let ctx = c.getContext('2d', { willReadFrequently: true })!
   let img = ctx.getImageData(0, 0, c.width, c.height)
@@ -64,7 +67,8 @@ async function processItem(it: Item): Promise<NonNullable<Item['out']>> {
   const isFull = q.every((p, i) => Math.abs(p[0] - fullQuad(c.width, c.height)[i][0]) < 2 && Math.abs(p[1] - fullQuad(c.width, c.height)[i][1]) < 2)
   if (!isFull) {
     const { w, h } = quadSize(q)
-    const s = Math.min(1, 2480 / Math.max(w, h))
+    // up to A4 at 300 dpi
+    const s = Math.min(1, 3508 / Math.max(w, h))
     const r = await mu.warp(img.data, c.width, c.height, q, Math.round(w * s), Math.round(h * s))
     img = new ImageData(new Uint8ClampedArray(r.rgba), r.w, r.h)
   }
@@ -80,7 +84,7 @@ async function processItem(it: Item): Promise<NonNullable<Item['out']>> {
   ctx.translate(out.width / 2, out.height / 2)
   ctx.rotate(rot * Math.PI / 180)
   ctx.drawImage(tmp, -img.width / 2, -img.height / 2)
-  const blob = await toBlob(out, 'image/jpeg', it.filter === 'bw' ? 0.8 : 0.86)
+  const blob = await toBlob(out, 'image/jpeg', it.filter === 'bw' ? 0.82 : 0.9)
   const res = { url: URL.createObjectURL(blob), bytes: new Uint8Array(await blob.arrayBuffer()), w: out.width, h: out.height }
   for (const x of [c, tmp, out]) x.width = x.height = 0
   return res
@@ -162,7 +166,10 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false })
       setStream(s)
-      const caps: any = s.getVideoTracks()[0].getCapabilities?.() ?? {}
+      const track = s.getVideoTracks()[0]
+      const caps: any = track.getCapabilities?.() ?? {}
+      // keep the page in focus as you move
+      if (caps.focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] }).catch(() => {})
       setTorch(caps.torch ? false : null)
     } catch (e: any) {
       setErr(e?.name === 'NotAllowedError' ? 'denied' : 'none')
@@ -176,6 +183,12 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
   const [finder, setFinder] = useState<'off' | 'loading' | 'ready' | 'failed'>('off')
   const live = useRef<Hint | null>(null)
   const autoCrop = getSettings().autoCrop
+  // auto shutter: once the outline holds still for a moment, the photo takes itself
+  const [auto, setAuto] = useState(() => getSettings().autoShutter)
+  const [arming, setArming] = useState(false)
+  const shootRef = useRef<() => void>(() => {})
+  const autoRef = useRef(auto)
+  autoRef.current = auto
   useEffect(() => {
     if (!stream || mode !== 'doc' || !autoCrop) { setQuad(null); live.current = null; setFinder('off'); return }
     let alive = true
@@ -183,6 +196,7 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
     let timer = 0
     let shown: Quad | null = null
     let misses = 0, hits = 0
+    let prev: Quad | null = null, steadySince = 0, armed = true
     setFinder('loading')
     const tick = async () => {
       const v = video.current
@@ -206,6 +220,16 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
         } else if (++misses >= 3) { shown = null; hits = 0 }
         live.current = shown ? { quad: shown, w: v.videoWidth, h: v.videoHeight } : null
         if (alive) setQuad(shown)
+        // steady means every corner stayed within about 1.5% of the picture since the last look
+        const big = Math.max(v.videoWidth, v.videoHeight)
+        const moved = shown && prev ? Math.max(...shown.map((p, k) => Math.hypot(p[0] - prev![k][0], p[1] - prev![k][1]))) / big : 1
+        if (!shown || moved > 0.12) armed = true // a new page, or the old one moved away: ready again
+        const steady = !!shown && moved < 0.015 && armed && autoRef.current
+        if (steady) {
+          if (!steadySince) { steadySince = performance.now(); if (alive) setArming(true) }
+          else if (performance.now() - steadySince > 1300) { armed = false; steadySince = 0; if (alive) setArming(false); shootRef.current() }
+        } else if (steadySince) { steadySince = 0; if (alive) setArming(false) }
+        prev = shown
       }
       timer = window.setTimeout(tick, 300)
     }
@@ -218,7 +242,7 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
     if (!v || !stream || busy) return
     setBusy(true)
     setFlash(f => f + 1)
-    navigator.vibrate?.(12)
+    buzz('tap')
     try {
       let src: Blob | HTMLCanvasElement
       const track = stream.getVideoTracks()[0]
@@ -226,15 +250,11 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
       const hint = live.current
       try {
         if (!IC) throw 0
-        const photo: Blob = await new IC(track).takePhoto()
-        if (hint) {
-          // some phones take photos with a different shape from the preview; then the outline seen live wouldn't line up
-          const b = await createImageBitmap(photo)
-          const same = Math.abs(b.width / b.height - v.videoWidth / v.videoHeight) < 0.03
-          b.close()
-          if (!same) throw 0
-        }
-        src = photo
+        const ic = new IC(track)
+        // ask for the camera's full photo size, not the preview's
+        const pc = await ic.getPhotoCapabilities?.().catch(() => null)
+        const settings = pc?.imageWidth?.max ? { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight?.max } : undefined
+        src = await ic.takePhoto(settings).catch(() => ic.takePhoto())
       } catch {
         const c = document.createElement('canvas')
         c.width = v.videoWidth; c.height = v.videoHeight
@@ -246,6 +266,8 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
       toast('The photo didn’t work. Try again.', { err: true })
     } finally { setBusy(false) }
   }
+
+  shootRef.current = shoot
 
   const setTorchOn = async (on: boolean) => {
     try { await (stream!.getVideoTracks()[0] as any).applyConstraints({ advanced: [{ torch: on }] }); setTorch(on) } catch { setTorch(null) }
@@ -260,6 +282,7 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
           <button aria-pressed={mode === 'doc'} onClick={() => setMode('doc')}>Document</button>
           <button aria-pressed={mode === 'photo'} onClick={() => setMode('photo')}>Photo</button>
         </div>
+        {mode === 'doc' && autoCrop && <button className={'auto-pill' + (auto ? ' on' : '')} aria-pressed={auto} onClick={() => { setAuto(!auto); setSetting('autoShutter', !auto) }} title="Take the photo by itself when the page is steady">Auto</button>}
         {torch != null ? <button className="icon-btn" onClick={() => setTorchOn(!torch)} aria-label={torch ? 'Turn torch off' : 'Turn torch on'}>{torch ? <Zap size={20} /> : <ZapOff size={20} />}</button> : <span style={{ width: 44 }} />}
       </div>
       <div className="view">
@@ -288,7 +311,7 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
           : !autoCrop ? 'Take the photo, then drag the corners to crop'
           : finder === 'loading' ? 'Getting the page finder ready…'
           : finder === 'failed' ? 'The page finder couldn’t start here. Drag the corners after each photo'
-          : quad ? 'Page found. Hold steady and tap the button' : 'Looking for the page. A darker surface helps'}</span>}
+          : quad ? (auto ? 'Page found. Hold still and it takes the photo' : 'Page found. Hold steady and tap the button') : 'Looking for the page. A darker surface helps'}</span>}
       </div>
       <div className="controls">
         {last ? (
@@ -299,7 +322,7 @@ function CameraView({ mode, setMode, items, onClose, onShot, onImport, onReview 
         ) : (
           <button className="icon-btn" style={{ justifySelf: 'start' }} onClick={onImport} aria-label="Pick photos from your gallery"><Images size={24} /></button>
         )}
-        <button className="shutter" onClick={shoot} disabled={!!err || !stream || busy} aria-label="Take photo" />
+        <button className={'shutter' + (arming && !busy ? ' arming' : '')} onClick={shoot} disabled={!!err || !stream || busy} aria-label="Take photo" />
         {items.length ? <button className="btn accent done" onClick={onReview}><Check size={18} />Done</button>
           : <button className="icon-btn" style={{ justifySelf: 'end' }} onClick={onImport} aria-label="Pick photos"><ScanLine size={22} /></button>}
       </div>

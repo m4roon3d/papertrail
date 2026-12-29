@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { fmtBytes } from '../lib/util'
 import { X } from 'lucide-react'
+import { buzz } from '../lib/haptics'
 
 /* ---------- toasts ---------- */
-export interface Toast { id: number; text: string; action?: { label: string; run: () => void }; err?: boolean }
+export interface Toast { id: number; text: string; action?: { label: string; run: () => void }; err?: boolean; ok?: boolean }
 let toasts: Toast[] = []
 const tsubs = new Set<() => void>()
 let tid = 0
-export function toast(text: string, o: { action?: Toast['action']; err?: boolean; ms?: number } = {}) {
-  const t: Toast = { id: ++tid, text, action: o.action, err: o.err }
+export function toast(text: string, o: { action?: Toast['action']; err?: boolean; ms?: number; ok?: boolean } = {}) {
+  // a finished save or share gets a tick that draws itself, and a short "done" buzz
+  const ok = o.ok ?? (!o.err && /^(Saved|Shared) /.test(text))
+  const t: Toast = { id: ++tid, text, action: o.action, err: o.err, ok }
+  if (ok) buzz('success')
   toasts = [...toasts.slice(-2), t]
   tsubs.forEach(f => f())
   setTimeout(() => dismiss(t.id), o.ms ?? (o.action ? 6000 : 3800))
@@ -19,6 +24,7 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {list.map(t => (
         <div key={t.id} className={'toast' + (t.err ? ' err' : '')}>
+          {t.ok && <svg className="tick" viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="10.5" /><path d="M7 12.5l3.2 3.2L17.2 8.7" /></svg>}
           <p>{t.text}</p>
           {t.action && <button onClick={() => { t.action!.run(); dismiss(t.id) }}>{t.action.label}</button>}
         </div>
@@ -28,8 +34,17 @@ export function Toasts() {
 }
 
 /* ---------- sheet (bottom sheet on phones, dialog on wide screens) ---------- */
-export function Sheet({ title, onClose, children, lede }: { title: string; onClose: () => void; children: ReactNode; lede?: ReactNode }) {
+export function Sheet({ title, onClose: close, children, lede }: { title: string; onClose: () => void; children: ReactNode; lede?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [leaving, setLeaving] = useState(false)
+  // slide away first, then really close
+  const closeRef = useRef(close)
+  closeRef.current = close
+  const onClose = useCallback(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { closeRef.current(); return }
+    setLeaving(true)
+    setTimeout(() => closeRef.current(), 190)
+  }, [])
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     const first = ref.current?.querySelector<HTMLElement>('input:not([type=checkbox]), button.primary, button.accent')
@@ -47,7 +62,7 @@ export function Sheet({ title, onClose, children, lede }: { title: string; onClo
     return () => { document.removeEventListener('keydown', onKey, true); prev?.focus?.({ preventScroll: true }) }
   }, [onClose])
   return (
-    <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className={'scrim' + (leaving ? ' leaving' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <div className="grab" />
         <div className="sheet-h">
@@ -59,6 +74,28 @@ export function Sheet({ title, onClose, children, lede }: { title: string; onClo
       </div>
     </div>
   )
+}
+
+/** A byte size that counts from one value to the next, so you see it shrink. */
+export function CountBytes({ value, from, ms = 750 }: { value: number; from?: number; ms?: number }) {
+  const [shown, setShown] = useState(from ?? value)
+  const last = useRef(from ?? value)
+  useEffect(() => {
+    const a = last.current, b = value
+    last.current = value
+    if (a === b || matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(b); return }
+    let raf = 0
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms)
+      const e = 1 - Math.pow(1 - k, 3)
+      setShown(a + (b - a) * e)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value, ms])
+  return <span className="count">{fmtBytes(Math.round(shown))}</span>
 }
 
 export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {

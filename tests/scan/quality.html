@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><body>
+<script type="module">
+import { makeItem, processItem } from '/src/ui/Scan.tsx'
+import { loadCv } from '/src/lib/scan/detect.ts'
+window.ready = loadCv().then(() => true)
+// a phone photo of a printed letter: small type, a table, a blue stamp, a shadow, soft focus and sensor noise
+window.photo = (W = 3024, H = 4032) => {
+  const pg = document.createElement('canvas'); pg.width = 1654; pg.height = 2339
+  const x = pg.getContext('2d')
+  x.fillStyle = '#fbfaf7'; x.fillRect(0, 0, pg.width, pg.height)
+  x.fillStyle = '#111'; x.font = '600 44px Georgia, serif'; x.fillText('Rental Agreement', 150, 220)
+  x.font = '26px Georgia, serif'
+  const words = 'This agreement is made between the owner and the tenant for the flat at the address below. The tenant shall pay the monthly rent on or before the fifth day of each month and keep the premises clean and in good repair.'.split(' ')
+  let y = 300
+  for (let p = 0; p < 9; p++) { let line = ''; for (const w of words) { if (x.measureText(line + w).width > 1350) { x.fillText(line, 150, y); y += 38; line = '' } line += w + ' ' } x.fillText(line, 150, y); y += 60 }
+  x.strokeStyle = '#222'; x.lineWidth = 2; x.font = '22px Arial'
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) { x.strokeRect(150 + c * 340, y + r * 50, 340, 50); x.fillText(`Item ${r}${c} · ₹${(r + 1) * (c + 3)}00`, 165 + c * 340, y + 33 + r * 50) }
+  x.save(); x.translate(1250, 2100); x.rotate(-0.2); x.strokeStyle = '#2a4db0'; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 110, 0, 7); x.stroke(); x.fillStyle = '#2a4db0'; x.font = '700 30px Arial'; x.fillText('PAID', -40, 10); x.restore()
+  x.font = 'italic 40px cursive'; x.fillStyle = '#1b2a6b'; x.fillText('R. Srinivasan', 170, 2180)
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const y2 = c.getContext('2d')
+  y2.fillStyle = '#6b4a33'; y2.fillRect(0, 0, W, H)
+  // perspective: draw the page through two triangles (affine pieces) for a slight keystone
+  const P = [[520, 600], [2520, 700], [2650, 3500], [380, 3420]]
+  const tri = (s, d) => { y2.save(); y2.beginPath(); y2.moveTo(...d[0]); y2.lineTo(...d[1]); y2.lineTo(...d[2]); y2.closePath(); y2.clip()
+    const [[x0, y0], [x1, y1], [x2, y2_]] = s, [[u0, v0], [u1, v1], [u2, v2]] = d
+    const den = x0 * (y1 - y2_) + x1 * (y2_ - y0) + x2 * (y0 - y1)
+    const a = (u0 * (y1 - y2_) + u1 * (y2_ - y0) + u2 * (y0 - y1)) / den, b = (v0 * (y1 - y2_) + v1 * (y2_ - y0) + v2 * (y0 - y1)) / den
+    const c_ = (u0 * (x2 - x1) + u1 * (x0 - x2) + u2 * (x1 - x0)) / den, d_ = (v0 * (x2 - x1) + v1 * (x0 - x2) + v2 * (x1 - x0)) / den
+    const e = (u0 * (x1 * y2_ - x2 * y1) + u1 * (x2 * y0 - x0 * y2_) + u2 * (x0 * y1 - x1 * y0)) / den, f = (v0 * (x1 * y2_ - x2 * y1) + v1 * (x2 * y0 - x0 * y2_) + v2 * (x0 * y1 - x1 * y0)) / den
+    y2.setTransform(a, b, c_, d_, e, f); y2.drawImage(pg, 0, 0); y2.restore() }
+  const S = [[0, 0], [pg.width, 0], [pg.width, pg.height], [0, pg.height]]
+  tri([S[0], S[1], S[2]], [P[0], P[1], P[2]]); tri([S[0], S[2], S[3]], [P[0], P[2], P[3]])
+  // room light falling off, and a hand's shadow
+  const g = y2.createLinearGradient(0, 0, W, H); g.addColorStop(0, 'rgba(255,240,210,.10)'); g.addColorStop(1, 'rgba(0,0,0,.32)'); y2.fillStyle = g; y2.fillRect(0, 0, W, H)
+  const sh = y2.createRadialGradient(700, 3300, 50, 700, 3300, 1100); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); y2.fillStyle = sh; y2.fillRect(0, 0, W, H)
+  const o = document.createElement('canvas'); o.width = W; o.height = H
+  const z = o.getContext('2d'); z.filter = 'blur(2.2px)'; z.drawImage(c, 0, 0)
+  const id = z.getImageData(0, 0, W, H); let s = 3
+  for (let i = 0; i < id.data.length; i += 4) { s = (s * 16807) % 2147483647; const n = (s / 2147483647 - .5) * 22; id.data[i] += n; id.data[i + 1] += n * 1.1; id.data[i + 2] += n * 1.3 }
+  z.putImageData(id, 0, 0)
+  return new Promise(r => o.toBlob(r, 'image/jpeg', 0.9))
+}
+window.run = async (filters) => {
+  const blob = await window.photo()
+  const out = {}
+  const it = await makeItem(blob, 'doc')
+  out.found = it.auto
+  for (const f of filters) {
+    const t = performance.now()
+    const r = await processItem({ ...it, filter: f })
+    const b = new Blob([r.bytes], { type: 'image/jpeg' })
+    out[f] = { url: await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b) }), w: r.w, h: r.h, kb: r.bytes.length >> 10, ms: Math.round(performance.now() - t) }
+  }
+  out.photo = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob) })
+  return out
+}
+</script>

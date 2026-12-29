@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight, GitCompare, Settings } from 'lucide-react'
 import { listRecipes, summary, type Recipe } from '../lib/recipes'
-import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
+import { addRecent, listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
+import { toast } from './kit'
+import { buzz } from '../lib/haptics'
 import { fmtBytes } from '../lib/util'
 import { usePullToRefresh, PullIndicator } from './Pull'
 import { isNative } from '../lib/platform'
@@ -46,6 +48,13 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
     // on the website, also look for a newer version of the app
     if (!isNative) await navigator.serviceWorker?.getRegistration().then(g => g?.update()).catch(() => {})
   })
+  // take a file off the recent list, with a way back
+  const drop = async (r: Recent) => {
+    const bytes = await loadRecent(r.id)
+    await removeRecent(r.id)
+    setRecents(await listRecents())
+    toast(`Removed ${r.name} from recent`, { action: { label: 'Undo', run: async () => { if (bytes) { await addRecent(r.name, bytes, r.pages); setRecents(await listRecents()) } } } })
+  }
   const batchInput = useRef<HTMLInputElement>(null)
   const batchRecipe = useRef<Recipe | undefined>(undefined)
 
@@ -109,7 +118,7 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
         <div className="section-h"><h2>Recent</h2></div>
         <div className="recents">
           {recents.map(r => (
-            <div key={r.id} style={{ display: 'flex', gap: 6 }}>
+            <SwipeRow key={r.id} label={r.name} onRemove={() => drop(r)}>
               <button className="recent" onClick={async () => {
                 const b = await loadRecent(r.id)
                 if (b) onFiles([new File([b as BlobPart], r.name.endsWith('.pdf') ? r.name : r.name + '.pdf', { type: 'application/pdf' })])
@@ -117,8 +126,8 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
                 <FileText size={20} color="var(--muted)" />
                 <span className="meta"><b>{r.name}</b><span>{r.pages} {r.pages === 1 ? 'page' : 'pages'} · {fmtBytes(r.size)} · {ago(r.at)}</span></span>
               </button>
-              <button className="icon-btn" aria-label={`Remove ${r.name} from recent`} onClick={async () => { await removeRecent(r.id); setRecents(await listRecents()) }}><Trash2 size={17} /></button>
-            </div>
+              <button className="icon-btn" aria-label={`Remove ${r.name} from recent`} onClick={() => drop(r)}><Trash2 size={17} /></button>
+            </SwipeRow>
           ))}
         </div>
       </>}
@@ -129,5 +138,46 @@ export function Home({ onFiles, onScan, onAbout, onSettings, onBatch, onCompare 
       </footer>
     </main>
     </>
+  )
+}
+
+/** A row you can swipe sideways to remove, as in phone mail apps. */
+function SwipeRow({ children, onRemove, label }: { children: React.ReactNode; onRemove: () => void; label: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [dx, setDx] = useState(0)
+  const [gone, setGone] = useState(false)
+  const start = useRef<{ x: number; y: number; id: number; lock?: 'x' | 'y' } | null>(null)
+  const passed = useRef(false)
+  const width = () => ref.current?.offsetWidth || 320
+  return (
+    <div className={'swipe' + (gone ? ' gone' : '')} aria-label={label}>
+      <div className="swipe-bg" aria-hidden style={{ opacity: Math.min(1, Math.abs(dx) / 60) }}><Trash2 size={18} />Remove</div>
+      <div ref={ref} className="swipe-fg" style={{ transform: `translateX(${dx}px)`, transition: start.current ? 'none' : undefined }}
+        onPointerDown={e => { if (e.pointerType === 'mouse') return; start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }; passed.current = false }}
+        onPointerMove={e => {
+          const s = start.current
+          if (!s || s.id !== e.pointerId) return
+          const mx = e.clientX - s.x, my = e.clientY - s.y
+          if (!s.lock && Math.hypot(mx, my) > 8) s.lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'
+          if (s.lock !== 'x') return
+          ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+          const d = Math.min(0, mx)
+          if (!passed.current && -d > width() * 0.35) { passed.current = true; buzz('select') }
+          if (passed.current && -d < width() * 0.35) passed.current = false
+          setDx(d)
+        }}
+        onPointerUp={() => {
+          const s = start.current
+          start.current = null
+          if (s?.lock === 'x' && -dx > width() * 0.35) {
+            setDx(-width() - 40); setGone(true)
+            setTimeout(onRemove, 260)
+          } else setDx(0)
+        }}
+        onPointerCancel={() => { start.current = null; setDx(0) }}
+        onClickCapture={e => { if (Math.abs(dx) > 4) { e.preventDefault(); e.stopPropagation() } }}>
+        {children}
+      </div>
+    </div>
   )
 }

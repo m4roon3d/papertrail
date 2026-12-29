@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RotateCw, Check } from 'lucide-react'
+import { buzz } from '../lib/haptics'
 
 const TRIGGER = 72
 const MAX = 120
@@ -37,7 +38,7 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown>) {
       if (p < TRIGGER) { setPull(0); setState('idle'); return }
       busy.current = true
       setPull(64); setState('busy')
-      navigator.vibrate?.(8)
+      buzz('tap')
       const t = performance.now()
       try { await fn.current() } catch { /* the lists keep what they had */ }
       await new Promise(r => setTimeout(r, Math.max(0, 550 - (performance.now() - t))))
