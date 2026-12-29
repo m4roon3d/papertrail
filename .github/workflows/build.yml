@@ -44,6 +44,8 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v4
         with: { name: web, path: dist }
+      - name: Keep only English text-reading data inside the APK (other languages download once)
+        run: find dist/ocr/lang -type f ! -name 'eng.*' -delete
       - run: npx cap sync android
       - name: Use your own signing key if it's set up
         env:

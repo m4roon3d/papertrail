@@ -303,6 +303,27 @@ const ops: Record<string, (a: any) => any> = {
     }
     return out
   },
+  /** Every word with its box, page by page, for comparing two versions. */
+  words({ bytes }) {
+    const doc = open(bytes)
+    const out: { W: number; H: number; words: { t: string; r: R }[] }[] = []
+    const n = doc.countPages()
+    for (let i = 0; i < n; i++) {
+      const page = doc.loadPage(i)
+      const b = page.getBounds()
+      const words: { t: string; r: R }[] = []
+      for (const l of pageLines(page)) {
+        let cur = '', boxes: R[] = []
+        const flush = () => { if (cur) words.push({ t: cur, r: runRect(boxes, 0, boxes.length)!.map((v, k) => v - (k % 2 ? b[1] : b[0])) as R }); cur = ''; boxes = [] }
+        for (let k = 0; k < l.text.length; k++) {
+          if (/\s/.test(l.text[k])) flush(); else { cur += l.text[k]; boxes.push(l.boxes[k]) }
+        }
+        flush()
+      }
+      out.push({ W: b[2] - b[0], H: b[3] - b[1], words })
+    }
+    return out
+  },
   /** All text, page by page, for checks and for PDF to text. */
   text({ bytes }) {
     const doc = open(bytes)

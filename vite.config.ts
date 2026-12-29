@@ -4,13 +4,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** The text-reading engine and its English data ship with the app, so OCR works offline. */
+/** The text-reading engine and its language data. The Android app keeps only English inside and fetches others once from the website. */
 const OCR_FILES: Record<string, string> = {
   'worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
   'tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
   'tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   'tesseract-core-relaxedsimd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
-  'lang/eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'
+  ...Object.fromEntries(['eng', 'hin', 'kan', 'tam', 'tel', 'mal', 'mar', 'ben', 'guj', 'pan', 'ori', 'urd', 'san']
+    .map(l => [`lang/${l}.traineddata.gz`, `node_modules/@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`]))
 }
 function ocrFiles() {
   return {

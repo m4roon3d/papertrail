@@ -5,6 +5,7 @@ import {
   beginText, endText, setFontAndSize, setTextRenderingMode, TextRenderingMode, setCharacterSqueeze, setTextMatrix, showText
 } from 'pdf-lib'
 import { mu } from './mu'
+import { isNative } from './platform'
 import { isolate, inView } from './marks'
 
 /** Languages papertrail can read. English ships with the app; the rest download once, then work offline. */
@@ -39,7 +40,8 @@ async function ensureLang(code: string, onProgress?: (msg: string) => void) {
   let url = base() + 'lang/eng.traineddata.gz'
   if (code !== 'eng') {
     onProgress?.(`Downloading ${LANGS.find(l => l.code === code)?.name ?? code} (one time only)…`)
-    url = `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${code}/4.0.0_best_int/${code}.traineddata.gz`
+    // the website hosts every language; the Android app keeps only English inside to stay small
+    url = (isNative ? 'https://m4roon3d.github.io/papertrail/ocr/' : base()) + `lang/${code}.traineddata.gz`
   }
   const r = await fetch(url).catch(() => null)
   if (!r?.ok) throw new Error(code === 'eng' ? 'the English reading data is missing' : 'the language couldn’t be downloaded. Check your internet connection and try again')

@@ -3,7 +3,7 @@ import { DndContext, closestCenter, KeyboardSensor, MouseSensor, TouchSensor, us
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import {
   ArrowLeft, Undo2, Redo2, Download, Share2, Plus, ScanLine, Minimize2, Scissors, LockKeyhole, ImageDown, RotateCw, RotateCcw,
-  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks, Signature, ClipboardList, EyeOff, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered
+  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks, Signature, ClipboardList, EyeOff, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, GitCompare, Sparkles, BadgeCheck, Archive
 } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
@@ -13,7 +13,7 @@ import { canShare } from '../lib/platform'
 import { toast, useMedia } from './kit'
 import type { Intent } from './Home'
 
-export type Tool = 'compress' | 'split' | 'images' | 'protect' | 'save' | 'share' | 'more' | 'palette' | 'about' | 'info' | 'extract' | 'markup' | 'form' | 'redact' | 'numbers' | 'watermark' | 'ocr' | 'word' | 'text' | 'recipes'
+export type Tool = 'compress' | 'split' | 'images' | 'protect' | 'save' | 'share' | 'more' | 'palette' | 'about' | 'info' | 'extract' | 'markup' | 'form' | 'redact' | 'numbers' | 'watermark' | 'ocr' | 'word' | 'text' | 'recipes' | 'compare' | 'smart' | 'cert' | 'pdfa'
 
 interface Props {
   openTool: (t: Tool) => void
@@ -194,6 +194,11 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, cle
           <button onClick={() => openTool('word')}><FileType2 size={18} />PDF to Word</button>
           <button onClick={() => openTool('text')}><FileText size={18} />PDF to text</button>
           <button onClick={() => openTool('recipes')}><ListOrdered size={18} />Recipes</button>
+          <h3>Smart extras</h3>
+          <button onClick={() => openTool('compare')}><GitCompare size={18} />Compare versions</button>
+          <button onClick={() => openTool('smart')}><Sparkles size={18} />Summary and questions</button>
+          <button onClick={() => openTool('cert')}><BadgeCheck size={18} />Certificate signature</button>
+          <button onClick={() => openTool('pdfa')}><Archive size={18} />Archive copy (PDF/A)</button>
           <h3>File</h3>
           <button onClick={() => openTool('compress')}><Minimize2 size={18} />Compress</button>
           <button onClick={() => openTool('split')}><Scissors size={18} />Split</button>

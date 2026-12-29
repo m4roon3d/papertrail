@@ -9,6 +9,8 @@ import { Viewer } from './ui/Viewer'
 import { Editor } from './ui/Editor'
 import { FormSheet, NumbersSheet, RedactSheet, WatermarkSheet } from './ui/tools3'
 import { Batch, ConvertSheet, OcrSheet, RecipesSheet } from './ui/tools4'
+import { CertSheet, PdfASheet, SmartSheet } from './ui/tools5'
+import { Compare } from './ui/Compare'
 import type { Recipe } from './lib/recipes'
 import { looksScanned } from './lib/render'
 import { Scan } from './ui/Scan'
@@ -26,6 +28,8 @@ export default function App() {
   const [scan, setScan] = useState<{ at?: number } | null>(null)
   const [edit, setEdit] = useState<string | null>(null)
   const [batch, setBatch] = useState<{ files: File[]; recipe?: Recipe } | null>(null)
+  const [compare, setCompare] = useState<{ a: { name: string; bytes: Uint8Array }; b: { name: string; bytes: Uint8Array } } | null>(null)
+  const cmpInput = useRef<HTMLInputElement>(null)
   const [about, setAbout] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const addInput = useRef<HTMLInputElement>(null)
@@ -95,6 +99,7 @@ export default function App() {
     let h: any
     import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
       if (document.querySelector('.scrim')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
+      if (compare) { setCompare(null); return }
       if (batch) { setBatch(null); return }
       if (edit) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
       if (scan) { setScan(null); return }
@@ -119,14 +124,20 @@ export default function App() {
     setTool(null); setView(null)
     setEdit(key ?? st.pages.find(p => st.selected.has(p.key))?.key ?? st.pages[0]?.key ?? null)
   }, [])
-  const openTool = useCallback((t: Tool) => { if (t === 'markup') markup(); else setTool(t) }, [markup])
+  const openTool = useCallback((t: Tool) => { if (t === 'markup') markup(); else if (t === 'compare') { setTool(null); cmpInput.current?.click() } else setTool(t) }, [markup])
+  const startCompare = async (files: File[]) => {
+    const pdfs = files.filter(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name))
+    if (pdfs.length !== 2) { toast('Pick two PDFs to compare: the older one and the newer one.', { err: true }); return }
+    const [x, y] = [...pdfs].sort((p, q) => p.lastModified - q.lastModified)
+    setCompare({ a: { name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) }, b: { name: y.name, bytes: new Uint8Array(await y.arrayBuffer()) } })
+  }
 
   return (
     <>
       {hasDoc ? (
         <Workspace openTool={openTool} onBack={leave} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
-      ) : batch ? null : (
-        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} />
+      ) : batch || compare ? null : (
+        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} onCompare={startCompare} />
       )}
       <input ref={addInput} type="file" hidden multiple accept="application/pdf,.pdf,image/*"
         onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) open(f, null, addAt.current ?? S.getState().pages.length) }} />
@@ -146,6 +157,16 @@ export default function App() {
       {tool === 'ocr' && <OcrSheet onClose={close} />}
       {(tool === 'word' || tool === 'text') && <ConvertSheet onClose={close} initial={tool === 'word' ? 'docx' : 'txt'} />}
       {tool === 'recipes' && <RecipesSheet onClose={close} />}
+      {tool === 'smart' && <SmartSheet onClose={close} onOcr={() => setTool('ocr')} />}
+      {tool === 'cert' && <CertSheet onClose={close} />}
+      {tool === 'pdfa' && <PdfASheet onClose={close} />}
+      {compare && <Compare a={compare.a} b={compare.b} onClose={() => setCompare(null)} />}
+      <input ref={cmpInput} type="file" hidden accept="application/pdf,.pdf" onChange={async e => {
+        const f = e.target.files?.[0]; e.target.value = ''
+        if (!f) return
+        const st = S.getState()
+        setCompare({ a: { name: st.name + '.pdf', bytes: await S.buildPlain() }, b: { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } })
+      }} />
       {batch && <Batch files={batch.files} recipe={batch.recipe} onClose={() => setBatch(null)} />}
       {about && <AboutSheet onClose={() => setAbout(false)} />}
 

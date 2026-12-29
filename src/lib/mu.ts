@@ -61,6 +61,7 @@ export const mu = {
   renderPage: (bytes: Uint8Array, index: number, dpi: number, force: boolean) =>
     call<{ skip?: boolean; png?: Uint8Array; W: number; H: number; scale?: number }>('renderPage', { bytes, index, dpi, force }),
   structure: (bytes: Uint8Array) => call<StructPage[]>('structure', { bytes: bytes.slice() }),
+  words: (bytes: Uint8Array) => call<{ W: number; H: number; words: { t: string; r: [number, number, number, number] }[] }[]>('words', { bytes: bytes.slice() }),
   text: (bytes: Uint8Array) => call<string[]>('text', { bytes: bytes.slice() }),
   /** warm the engine up so the first real job is quick */
   warm: () => call<Uint8Array>('strip', { bytes: new Uint8Array(0) }).catch(() => {})

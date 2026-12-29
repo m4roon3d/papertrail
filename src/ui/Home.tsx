@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight } from 'lucide-react'
+import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight, GitCompare } from 'lucide-react'
 import { listRecipes, summary, type Recipe } from '../lib/recipes'
 import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
 import { fmtBytes } from '../lib/util'
 
-export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | 'ocr' | 'word' | null
+export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | 'ocr' | 'word' | 'compare' | null
 
 const QUICK: { id: string; icon: any; title: string; sub: string; accept: string; multi: boolean; intent: Intent }[] = [
   { id: 'merge', icon: Combine, title: 'Merge PDFs', sub: 'Join files, then reorder pages', accept: 'application/pdf,.pdf', multi: true, intent: null },
@@ -15,6 +15,7 @@ const QUICK: { id: string; icon: any; title: string; sub: string; accept: string
   { id: 'redact', icon: EyeOff, title: 'Redact', sub: 'Hide ID numbers for good', accept: 'application/pdf,.pdf', multi: false, intent: 'redact' },
   { id: 'ocr', icon: ScanText, title: 'Searchable scan', sub: 'Read the text on scanned pages', accept: 'application/pdf,.pdf,image/*', multi: true, intent: 'ocr' },
   { id: 'word', icon: FileType2, title: 'PDF to Word', sub: 'An editable .docx, or plain text', accept: 'application/pdf,.pdf', multi: false, intent: 'word' },
+  { id: 'compare', icon: GitCompare, title: 'Compare two PDFs', sub: 'See what changed between versions', accept: 'application/pdf,.pdf', multi: true, intent: 'compare' },
   { id: 'split', icon: Scissors, title: 'Split', sub: 'By range or every page', accept: 'application/pdf,.pdf', multi: false, intent: 'split' },
   { id: 'protect', icon: LockKeyhole, title: 'Password', sub: 'Lock or unlock a PDF', accept: 'application/pdf,.pdf', multi: false, intent: 'protect' },
   { id: 'images', icon: ImageDown, title: 'PDF to images', sub: 'Every page as JPG or PNG', accept: 'application/pdf,.pdf', multi: false, intent: 'images' }
@@ -29,7 +30,7 @@ const ago = (t: number) => {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-export function Home({ onFiles, onScan, onAbout, onBatch }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void; onBatch: (f: File[], r?: Recipe) => void }) {
+export function Home({ onFiles, onScan, onAbout, onBatch, onCompare }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void; onBatch: (f: File[], r?: Recipe) => void; onCompare: (f: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [pick, setPick] = useState<{ accept: string; multi: boolean; intent: Intent }>({ accept: 'application/pdf,.pdf,image/*', multi: true, intent: null })
   const [over, setOver] = useState(false)
@@ -68,7 +69,7 @@ export function Home({ onFiles, onScan, onAbout, onBatch }: { onFiles: (f: File[
         <small>or drop PDFs and photos here</small>
       </div>
       <input ref={input} type="file" hidden accept={pick.accept} multiple={pick.multi}
-        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f, pick.intent) }} />
+        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) { if (pick.intent === 'compare') onCompare(f); else onFiles(f, pick.intent) } }} />
 
       <div className="quick">
         {QUICK.map(q => (

@@ -26,6 +26,10 @@ Every PDF job, right on your device. papertrail is a private PDF workbench for t
 - **PDF to Word and text:** an editable .docx with headings, bold, italics and pictures kept, or a plain .txt; scans are read first
 - **Recipes:** save a set of steps (read text, compress to a size, redact IDs, remove hidden details, page numbers, watermark, password, turn into Word or text) and run it on the open file
 - **Many files at once:** pick files and a recipe, and get the results back as one ZIP
+- **Compare versions:** see what changed between two PDFs, word by word, marked on the pages, with picture differences for scans and stamps
+- **Summary and questions:** key sentences, answers to your questions with the page they're on, and a file name from the title and date, all worked out on the device. Where the browser has its own on-device AI (Chrome's built-in model), it can write the summary instead, still free and offline
+- **Certificate signatures:** sign with an identity made on the device or a .p12/.pfx from a certifying authority, and check signatures in any PDF, including whether it changed after signing
+- **Archive copies (PDF/A-2b):** fonts stored inside, a colour profile, matching metadata, no scripts or attachments
 - **Keyboard:** Ctrl+K tool search, R to turn, Del, Ctrl+Z, Ctrl+A, Ctrl+S, Ctrl+O
 
 ## How it's built
@@ -49,6 +53,10 @@ Builds use a public **test key** until you add your own. Updates only install ov
 1. Make a key: `keytool -genkeypair -v -keystore papertrail.keystore -alias papertrail -keyalg RSA -keysize 2048 -validity 10000`
 2. In the repo's Settings > Secrets and variables > Actions, add `PAPERTRAIL_KEYSTORE_BASE64` (the output of `base64 -w0 papertrail.keystore`), `PAPERTRAIL_KEYSTORE_PASSWORD`, `PAPERTRAIL_KEY_ALIAS` (`papertrail`) and `PAPERTRAIL_KEY_PASSWORD`.
 3. Keep the keystore file and passwords somewhere safe.
+
+## iPhone and iPad
+
+See [docs/iphone.md](docs/iphone.md). It needs a Mac with Xcode and an Apple Developer account.
 
 ## Licence
 

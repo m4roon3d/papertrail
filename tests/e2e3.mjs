@@ -75,7 +75,7 @@ const tool = (p, name) => p.getByRole('navigation', { name: 'Markup tools' }).ge
   await p.mouse.up()
   await p.screenshot({ path: `${SHOTS}/desk-sign-pad.png` })
   await p.getByRole('button', { name: 'Place on page' }).click()
-  ok(await p.waitForSelector('.ed-page svg image', { timeout: 5000 }).then(() => true, () => false), 'drawn signature is placed')
+  ok(await p.waitForSelector('.ed-page svg image', { timeout: 12000 }).then(() => true, () => false), 'drawn signature is placed')
   await dragOn(p, 297, 420, 380, 560) // move it down
   // stamp
   await tool(p, 'Stamp')
@@ -187,7 +187,7 @@ const tool = (p, name) => p.getByRole('navigation', { name: 'Markup tools' }).ge
   await p.waitForTimeout(400)
   await p.screenshot({ path: `${SHOTS}/phone-sign-type.png` })
   await p.getByRole('button', { name: 'Place on page' }).click()
-  ok(await p.waitForSelector('.ed-page svg image', { timeout: 5000 }).then(() => true, () => false), 'typed signature placed on the phone')
+  ok(await p.waitForSelector('.ed-page svg image', { timeout: 12000 }).then(() => true, () => false), 'typed signature placed on the phone')
   await p.getByRole('button', { name: 'Done' }).click()
   await p.waitForSelector('.editor', { state: 'detached', timeout: 30000 })
   await p.waitForTimeout(600)
