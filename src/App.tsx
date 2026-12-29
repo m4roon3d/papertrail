@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import * as S from './lib/store'
+import { useStore } from './lib/store'
+import { Home, type Intent } from './ui/Home'
+import { Workspace, type Tool } from './ui/Workspace'
+import { Busy, PasswordPrompt, Toasts, askPassword, toast } from './ui/kit'
+import { AboutSheet, CompressSheet, ImagesSheet, InfoSheet, MoreSheet, Palette, ProtectSheet, SaveSheet, SplitSheet } from './ui/tools'
+import { Viewer } from './ui/Viewer'
+import { Scan } from './ui/Scan'
+import { onIncoming, onLaunchFiles, takeIncoming, isNative } from './lib/platform'
+import { fmtBytes } from './lib/util'
+import { mu } from './lib/mu'
+
+S.setPasswordAsker(askPassword)
+
+export default function App() {
+  const hasDoc = useStore(s => s.pages.length > 0)
+  const busy = useStore(s => s.busy)
+  const [tool, setTool] = useState<Tool | null>(null)
+  const [intent, setIntent] = useState<Intent>(null)
+  const [view, setView] = useState<string | null>(null)
+  const [scan, setScan] = useState<{ at?: number } | null>(null)
+  const [about, setAbout] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const addInput = useRef<HTMLInputElement>(null)
+  const addAt = useRef<number | undefined>(undefined)
+
+  const open = useCallback(async (files: File[], it: Intent = null, at?: number) => {
+    const r = await S.addFiles(files, { at })
+    if (r.skipped.length) toast(r.skipped.length === 1 ? `Couldn’t open ${r.skipped[0]}` : `Couldn’t open ${r.skipped.length} files`, { err: true })
+    if (r.added && it) setIntent(it)
+    else if (r.added && at !== undefined) toast(`Added ${r.added} ${r.added === 1 ? 'page' : 'pages'}`, { action: { label: 'Undo', run: S.undo } })
+    const st = S.getState()
+    if (r.added && st.openedSize > 5 * 1024 * 1024 && !it && at === undefined) {
+      toast(`This file is ${fmtBytes(st.openedSize)}. Want it smaller?`, { action: { label: 'Compress', run: () => setTool('compress') } })
+    }
+  }, [])
+
+  // files shared to the app (Android Share / Open with, desktop file handler)
+  useEffect(() => {
+    const pull = async () => {
+      const files = await takeIncoming().catch(() => [])
+      if (files.length) open(files, null, S.getState().pages.length ? S.getState().pages.length : undefined)
+    }
+    pull()
+    const off = onIncoming(pull)
+    onLaunchFiles(f => open(f))
+    mu.warm()
+    return off
+  }, [open])
+
+  // drop anywhere
+  useEffect(() => {
+    let n = 0
+    const enter = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { n++; setDragOver(true) } }
+    const leave = () => { n = Math.max(0, n - 1); if (!n) setDragOver(false) }
+    const over = (e: DragEvent) => e.preventDefault()
+    const drop = (e: DragEvent) => {
+      e.preventDefault(); n = 0; setDragOver(false)
+      const f = [...(e.dataTransfer?.files ?? [])]
+      if (f.length && S.getState().pages.length) open(f, null, S.getState().pages.length)
+    }
+    window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave)
+    window.addEventListener('dragover', over); window.addEventListener('drop', drop)
+    return () => { window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave); window.removeEventListener('dragover', over); window.removeEventListener('drop', drop) }
+  }, [open])
+
+  // paste files
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])]
+      if (f.length) open(f, null, S.getState().pages.length || undefined)
+    }
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  }, [open])
+
+  // Android back button
+  useEffect(() => {
+    if (!isNative) return
+    let h: any
+    import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
+      if (document.querySelector('.scrim')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
+      if (scan) { setScan(null); return }
+      if (view) { setView(null); return }
+      if (S.getState().selected.size) { S.setSelected(new Set()); return }
+      if (S.getState().pages.length) { leave(); return }
+      CapApp.exitApp()
+    }).then(x => (h = x)))
+    return () => { h?.remove() }
+  })
+
+  const leave = () => {
+    const st = S.getState()
+    if (st.past.length && !confirm('Close this file? Changes you haven’t saved will be lost.')) return
+    S.closeWorkspace()
+    setTool(null)
+  }
+  const onAdd = (at?: number) => { addAt.current = at; addInput.current?.click() }
+  const close = useCallback(() => setTool(null), [])
+  const openTool = useCallback((t: Tool) => setTool(t), [])
+
+  return (
+    <>
+      {hasDoc ? (
+        <Workspace openTool={openTool} onBack={leave} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
+      ) : (
+        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} />
+      )}
+      <input ref={addInput} type="file" hidden multiple accept="application/pdf,.pdf,image/*"
+        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) open(f, null, addAt.current ?? S.getState().pages.length) }} />
+
+      {tool === 'compress' && <CompressSheet onClose={close} />}
+      {tool === 'split' && <SplitSheet onClose={close} />}
+      {tool === 'images' && <ImagesSheet onClose={close} />}
+      {tool === 'protect' && <ProtectSheet onClose={close} />}
+      {(tool === 'save' || tool === 'share' || tool === 'extract') && <SaveSheet mode={tool} onClose={close} />}
+      {tool === 'more' && <MoreSheet onClose={close} openTool={openTool} onScan={() => setScan({})} onAdd={() => onAdd()} />}
+      {tool === 'info' && <InfoSheet onClose={close} />}
+      {tool === 'palette' && <Palette onClose={close} openTool={openTool} onScan={() => setScan({})} onAdd={() => onAdd()} />}
+      {about && <AboutSheet onClose={() => setAbout(false)} />}
+
+      {view && <Viewer startKey={view} onClose={() => setView(null)} />}
+      {scan && <Scan onClose={() => setScan(null)} onDone={async (bytes, name) => {
+        const at = scan.at
+        setScan(null)
+        await S.addPdfBytes(name + '.pdf', bytes, at)
+        toast('Scan added. Save when you’re ready.')
+      }} />}
+      {dragOver && hasDoc && <div className="dropzone">Drop to add pages</div>}
+      <PasswordPrompt />
+      <Busy text={busy} />
+      <Toasts />
+    </>
+  )
+}

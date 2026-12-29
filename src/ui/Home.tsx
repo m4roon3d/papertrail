@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react'
+import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2 } from 'lucide-react'
+import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
+import { fmtBytes } from '../lib/util'
+
+export type Intent = 'compress' | 'split' | 'protect' | 'images' | null
+
+const QUICK: { id: string; icon: any; title: string; sub: string; accept: string; multi: boolean; intent: Intent }[] = [
+  { id: 'merge', icon: Combine, title: 'Merge PDFs', sub: 'Join files, then reorder pages', accept: 'application/pdf,.pdf', multi: true, intent: null },
+  { id: 'compress', icon: Minimize2, title: 'Compress', sub: 'Shrink to a size, like 200 KB', accept: 'application/pdf,.pdf', multi: false, intent: 'compress' },
+  { id: 'photos', icon: Images, title: 'Photos to PDF', sub: 'JPG, PNG, HEIC, WebP', accept: 'image/*', multi: true, intent: null },
+  { id: 'split', icon: Scissors, title: 'Split', sub: 'By range or every page', accept: 'application/pdf,.pdf', multi: false, intent: 'split' },
+  { id: 'protect', icon: LockKeyhole, title: 'Password', sub: 'Lock or unlock a PDF', accept: 'application/pdf,.pdf', multi: false, intent: 'protect' },
+  { id: 'images', icon: ImageDown, title: 'PDF to images', sub: 'Every page as JPG or PNG', accept: 'application/pdf,.pdf', multi: false, intent: 'images' }
+]
+
+const ago = (t: number) => {
+  const m = Math.round((Date.now() - t) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+export function Home({ onFiles, onScan, onAbout }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [pick, setPick] = useState<{ accept: string; multi: boolean; intent: Intent }>({ accept: 'application/pdf,.pdf,image/*', multi: true, intent: null })
+  const [over, setOver] = useState(false)
+  const [recents, setRecents] = useState<Recent[]>([])
+  useEffect(() => { listRecents().then(setRecents) }, [])
+
+  const open = (accept: string, multi: boolean, intent: Intent) => {
+    setPick({ accept, multi, intent })
+    setTimeout(() => input.current?.click(), 0)
+  }
+
+  return (
+    <main className="home">
+      <div className="topline">
+        <div className="brand"><img src="./icon.svg" alt="" /><span>papertrail<span className="dot">.</span></span></div>
+        <span className="badge" title="Your files are processed on this device and never uploaded"><span className="pulse" />On this device</span>
+      </div>
+      <section className="hero">
+        <h1>Every PDF job,<br />right on your device.</h1>
+        <p>Merge, split, compress, scan and lock PDFs. Nothing is uploaded, there’s no sign-in, and it works offline.</p>
+      </section>
+      <div
+        className={'drop' + (over ? ' over' : '')}
+        onDragOver={e => { e.preventDefault(); setOver(true) }}
+        onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); const f = [...e.dataTransfer.files]; if (f.length) onFiles(f) }}
+      >
+        <div className="row">
+          <button className="btn primary" onClick={() => open('application/pdf,.pdf,image/*', true, null)}><FilePlus2 size={18} />Open files</button>
+          <button className="btn" onClick={onScan}><ScanLine size={18} />Scan</button>
+        </div>
+        <small>or drop PDFs and photos here</small>
+      </div>
+      <input ref={input} type="file" hidden accept={pick.accept} multiple={pick.multi}
+        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f, pick.intent) }} />
+
+      <div className="quick">
+        {QUICK.map(q => (
+          <button key={q.id} onClick={() => open(q.accept, q.multi, q.intent)}>
+            <span className="ic"><q.icon size={18} /></span>
+            <b>{q.title}</b><span>{q.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      {recents.length > 0 && <>
+        <div className="section-h"><h2>Recent</h2></div>
+        <div className="recents">
+          {recents.map(r => (
+            <div key={r.id} style={{ display: 'flex', gap: 6 }}>
+              <button className="recent" onClick={async () => {
+                const b = await loadRecent(r.id)
+                if (b) onFiles([new File([b as BlobPart], r.name.endsWith('.pdf') ? r.name : r.name + '.pdf', { type: 'application/pdf' })])
+              }}>
+                <FileText size={20} color="var(--muted)" />
+                <span className="meta"><b>{r.name}</b><span>{r.pages} {r.pages === 1 ? 'page' : 'pages'} · {fmtBytes(r.size)} · {ago(r.at)}</span></span>
+              </button>
+              <button className="icon-btn" aria-label={`Remove ${r.name} from recent`} onClick={async () => { await removeRecent(r.id); setRecents(await listRecents()) }}><Trash2 size={17} /></button>
+            </div>
+          ))}
+        </div>
+      </>}
+
+      <footer className="foot">
+        <span>No uploads · No sign-in · No ads · No limits</span>
+        <button className="link" onClick={onAbout}>About papertrail</button>
+      </footer>
+    </main>
+  )
+}

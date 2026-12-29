@@ -1,0 +1,194 @@
+/// <reference lib="webworker" />
+import * as mupdf from 'mupdf'
+
+type Msg = { id: number; op: string; args: any }
+
+function bytesOf(buf: mupdf.Buffer): Uint8Array {
+  return buf.asUint8Array().slice()
+}
+
+function open(bytes: Uint8Array): mupdf.PDFDocument {
+  const d = mupdf.Document.openDocument(bytes, 'application/pdf')
+  const pdf = d.asPDF()
+  if (!pdf) throw new Error('Not a PDF')
+  return pdf
+}
+
+function permissions(l: any): number {
+  let p = 0xfffffffc
+  if (l.noPrint) p &= ~(4 | 2048)
+  if (l.noCopy) p &= ~16
+  if (l.noEdit) p &= ~(8 | 32 | 1024)
+  return p | 0
+}
+
+function writeOpts(base: string, extra: string[] = []) {
+  return [base, ...extra].filter(Boolean).join(',')
+}
+
+async function recompressImages(doc: mupdf.PDFDocument, maxPx: number, quality: number, gray: boolean) {
+  const n = doc.countObjects()
+  const smasks = new Set<number>()
+  const images: number[] = []
+  for (let i = 1; i < n; i++) {
+    let o: mupdf.PDFObject
+    try { o = doc.newIndirect(i).resolve() } catch { continue }
+    if (!o.isStream() || !o.isDictionary()) continue
+    if (o.get('Subtype').toString() !== '/Image') continue
+    const sm = o.get('SMask')
+    if (sm.isIndirect()) smasks.add(sm.asIndirect())
+    images.push(i)
+  }
+  let changed = 0
+  for (const num of images) {
+    if (smasks.has(num)) continue
+    const ref = doc.newIndirect(num)
+    const o = ref.resolve()
+    if (o.get('ImageMask').isBoolean() && o.get('ImageMask').asBoolean()) continue
+    const bpc = o.get('BitsPerComponent')
+    if (bpc.isNumber() && bpc.asNumber() === 1) continue // fax-style scans are already tiny
+    let raw: Uint8Array
+    try { raw = o.readRawStream().asUint8Array() } catch { continue }
+    if (raw.length < 12_000) continue
+    let img: mupdf.Image
+    try { img = doc.loadImage(ref) } catch { continue }
+    const w = img.getWidth(), h = img.getHeight()
+    const scale = Math.min(1, maxPx / Math.max(w, h))
+    const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale))
+    let pix: mupdf.Pixmap
+    try {
+      pix = img.toPixmap()
+      const cs = gray ? mupdf.ColorSpace.DeviceGray : mupdf.ColorSpace.DeviceRGB
+      const pc = pix.getColorSpace()
+      if (!pc || pix.getNumberOfComponents() - pix.getAlpha() !== cs.getNumberOfComponents() || pix.getAlpha()) {
+        pix = pix.convertToColorSpace(cs, false)
+      }
+    } catch { continue }
+    const nc = pix.getNumberOfComponents()
+    const src = pix.getPixels()
+    const pw = pix.getWidth(), ph = pix.getHeight()
+    const rgba = new Uint8ClampedArray(pw * ph * 4)
+    for (let i = 0, j = 0; i < pw * ph; i++, j += nc) {
+      const r = src[j], g = nc >= 3 ? src[j + 1] : r, b = nc >= 3 ? src[j + 2] : r
+      rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = b; rgba[i * 4 + 3] = 255
+    }
+    const bmp = await createImageBitmap(new ImageData(rgba, pw, ph), { resizeWidth: tw, resizeHeight: th, resizeQuality: 'high' })
+    const c = new OffscreenCanvas(tw, th)
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(bmp, 0, 0)
+    bmp.close()
+    let jpeg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer())
+    let isGray = gray
+    if (gray) {
+      // re-encode as a true 1-channel JPEG via mupdf for smaller files
+      try {
+        const data = ctx.getImageData(0, 0, tw, th).data
+        const gp = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, tw, th], false)
+        const gpx = gp.getPixels()
+        for (let i = 0; i < tw * th; i++) gpx[i] = data[i * 4]
+        jpeg = gp.asJPEG(Math.round(quality * 100)).slice()
+      } catch { isGray = false }
+    }
+    if (jpeg.length >= raw.length * 0.92) continue
+    o.writeRawStream(jpeg)
+    o.put('Filter', doc.newName('DCTDecode'))
+    o.delete('DecodeParms')
+    o.delete('Decode')
+    o.put('Width', tw)
+    o.put('Height', th)
+    o.put('BitsPerComponent', 8)
+    o.put('ColorSpace', doc.newName(isGray ? 'DeviceGray' : 'DeviceRGB'))
+    const mask = o.get('Mask')
+    if (mask.isArray()) o.delete('Mask')
+    changed++
+  }
+  return changed
+}
+
+function stripInfo(doc: mupdf.PDFDocument) {
+  const t = doc.getTrailer()
+  t.delete('Info')
+  const root = t.get('Root')
+  try { root.delete('Metadata') } catch { /* ignore */ }
+}
+
+function save(doc: mupdf.PDFDocument, extra: string[] = []): Uint8Array {
+  const a = bytesOf(doc.saveToBuffer(writeOpts('garbage=4,compress,compress-fonts,compress-images,clean', ['objstms', ...extra])))
+  return a
+}
+
+async function flattenToImages(bytes: Uint8Array, dpi: number, quality: number, gray: boolean): Promise<Uint8Array> {
+  const src = open(bytes)
+  const out = new mupdf.PDFDocument()
+  const n = src.countPages()
+  for (let i = 0; i < n; i++) {
+    const page = src.loadPage(i)
+    const b = page.getBounds()
+    const W = b[2] - b[0], H = b[3] - b[1]
+    const cs = gray ? mupdf.ColorSpace.DeviceGray : mupdf.ColorSpace.DeviceRGB
+    const pix = page.toPixmap(mupdf.Matrix.scale(dpi / 72, dpi / 72), cs, false, true)
+    const img = new mupdf.Image(pix.asJPEG(Math.round(quality * 100)))
+    const res = out.newDictionary()
+    const xo = out.newDictionary()
+    xo.put('I0', out.addImage(img))
+    res.put('XObject', xo)
+    const contents = `q ${W.toFixed(2)} 0 0 ${H.toFixed(2)} 0 0 cm /I0 Do Q`
+    const pageObj = out.addPage([0, 0, W, H], 0, res, contents)
+    out.insertPage(-1, pageObj)
+  }
+  return bytesOf(out.saveToBuffer('garbage=4,compress'))
+}
+
+const ops: Record<string, (a: any) => any> = {
+  unlock({ bytes, password }) {
+    const d = mupdf.Document.openDocument(bytes, 'application/pdf')
+    if (d.needsPassword() && !d.authenticatePassword(password)) return { ok: false }
+    const pdf = d.asPDF()!
+    return { ok: true, bytes: bytesOf(pdf.saveToBuffer('encrypt=none')) }
+  },
+  lock({ bytes, lock }) {
+    const doc = open(bytes)
+    const opts = ['encrypt=aes-256', `user-password=${lock.user}`, `owner-password=${lock.owner || lock.user}`, `permissions=${permissions(lock)}`]
+    return bytesOf(doc.saveToBuffer(opts.join(',')))
+  },
+  async compress({ bytes, maxPx, quality, gray, strip }) {
+    const doc = open(bytes)
+    await recompressImages(doc, maxPx, quality, gray)
+    if (strip) stripInfo(doc)
+    const a = save(doc)
+    return a.length < bytes.length ? a : bytes
+  },
+  flatten({ bytes, dpi, quality, gray }) {
+    return flattenToImages(bytes, dpi, quality, gray)
+  },
+  strip({ bytes }) {
+    const doc = open(bytes)
+    stripInfo(doc)
+    return save(doc)
+  },
+  warp({ rgba, w, h, points, ow, oh }) {
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], false)
+    const px = pix.getPixels()
+    for (let i = 0, j = 0; i < w * h; i++, j += 3) { px[j] = rgba[i * 4]; px[j + 1] = rgba[i * 4 + 1]; px[j + 2] = rgba[i * 4 + 2] }
+    const out = pix.warp(points, ow, oh)
+    const op = out.getPixels()
+    const W = out.getWidth(), H = out.getHeight(), nc = out.getNumberOfComponents()
+    const res = new Uint8ClampedArray(W * H * 4)
+    for (let i = 0, j = 0; i < W * H; i++, j += nc) { res[i * 4] = op[j]; res[i * 4 + 1] = op[j + 1]; res[i * 4 + 2] = op[j + 2]; res[i * 4 + 3] = 255 }
+    return { rgba: res, w: W, h: H }
+  }
+}
+
+self.onmessage = async (e: MessageEvent<Msg>) => {
+  const { id, op, args } = e.data
+  try {
+    const result = await ops[op](args)
+    const transfer: Transferable[] = []
+    if (result instanceof Uint8Array) transfer.push(result.buffer)
+    else if (result?.bytes instanceof Uint8Array) transfer.push(result.bytes.buffer)
+    else if (result?.rgba) transfer.push(result.rgba.buffer)
+    ;(self as any).postMessage({ id, result }, transfer)
+  } catch (err: any) {
+    ;(self as any).postMessage({ id, error: String(err?.message || err) })
+  }
+}

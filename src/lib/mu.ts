@@ -1,0 +1,44 @@
+import type { Lock } from './types'
+
+let worker: Worker | null = null
+let seq = 0
+const pending = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>()
+
+function w(): Worker {
+  if (!worker) {
+    worker = new Worker(new URL('./mu.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = e => {
+      const p = pending.get(e.data.id)
+      if (!p) return
+      pending.delete(e.data.id)
+      e.data.error ? p.reject(new Error(e.data.error)) : p.resolve(e.data.result)
+    }
+    worker.onerror = e => {
+      for (const p of pending.values()) p.reject(new Error(e.message || 'The PDF engine stopped'))
+      pending.clear()
+      worker = null
+    }
+  }
+  return worker
+}
+
+function call<T>(op: string, args: any): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const id = ++seq
+    pending.set(id, { resolve, reject })
+    w().postMessage({ id, op, args })
+  })
+}
+
+export const mu = {
+  unlock: (bytes: Uint8Array, password: string) => call<{ ok: boolean; bytes?: Uint8Array }>('unlock', { bytes: bytes.slice(), password }),
+  lock: (bytes: Uint8Array, lock: Lock) => call<Uint8Array>('lock', { bytes, lock }),
+  compress: (bytes: Uint8Array, o: { maxPx: number; quality: number; gray: boolean; strip: boolean }) =>
+    call<Uint8Array>('compress', { bytes: bytes.slice(), ...o }),
+  flatten: (bytes: Uint8Array, o: { dpi: number; quality: number; gray: boolean }) => call<Uint8Array>('flatten', { bytes: bytes.slice(), ...o }),
+  strip: (bytes: Uint8Array) => call<Uint8Array>('strip', { bytes: bytes.slice() }),
+  warp: (rgba: Uint8ClampedArray, w: number, h: number, points: [number, number][], ow: number, oh: number) =>
+    call<{ rgba: Uint8ClampedArray; w: number; h: number }>('warp', { rgba, w, h, points, ow, oh }),
+  /** warm the engine up so the first real job is quick */
+  warm: () => call<Uint8Array>('strip', { bytes: new Uint8Array(0) }).catch(() => {})
+}

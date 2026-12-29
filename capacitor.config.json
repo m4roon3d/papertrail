@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.m4roon3d.papertrail",
+  "appName": "papertrail",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#f6f3ee" }
+}
