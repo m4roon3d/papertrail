@@ -9,7 +9,6 @@ import { Viewer } from './ui/Viewer'
 import { Scan } from './ui/Scan'
 import { onIncoming, onLaunchFiles, takeIncoming, isNative } from './lib/platform'
 import { fmtBytes } from './lib/util'
-import { mu } from './lib/mu'
 
 S.setPasswordAsker(askPassword)
 
@@ -47,7 +46,6 @@ export default function App() {
     pull()
     const off = onIncoming(pull)
     onLaunchFiles(f => open(f))
-    mu.warm()
     return off
   }, [open])
 
