@@ -1,5 +1,4 @@
 /// <reference lib="webworker" />
-import '../polyfills'
 import * as mupdf from 'mupdf'
 
 type Msg = { id: number; op: string; args: any }
@@ -193,3 +192,6 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     ;(self as any).postMessage({ id, error: String(err?.message || err) })
   }
 }
+
+// The engine loads before this line runs, so tell the page it can send work now.
+;(self as any).postMessage({ ready: true })

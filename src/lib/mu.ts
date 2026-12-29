@@ -1,32 +1,40 @@
 import type { Lock } from './types'
 
 let worker: Worker | null = null
+let ready: Promise<void> | null = null
 let seq = 0
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>()
 
-function w(): Worker {
-  if (!worker) {
-    worker = new Worker(new URL('./mu.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = e => {
+/** Start the engine. Messages sent before it has loaded would be lost, so wait for its "ready". */
+function w(): Promise<Worker> {
+  if (!worker || !ready) {
+    const wk = new Worker(new URL('./mu.worker.ts', import.meta.url), { type: 'module' })
+    worker = wk
+    let markReady: () => void
+    ready = new Promise<void>(r => (markReady = r))
+    wk.onmessage = e => {
+      if (e.data?.ready) { markReady(); return }
       const p = pending.get(e.data.id)
       if (!p) return
       pending.delete(e.data.id)
       e.data.error ? p.reject(new Error(e.data.error)) : p.resolve(e.data.result)
     }
-    worker.onerror = e => {
+    wk.onerror = e => {
       for (const p of pending.values()) p.reject(new Error(e.message || 'The PDF engine stopped'))
       pending.clear()
       worker = null
+      ready = null
     }
   }
-  return worker
+  const wk = worker
+  return ready.then(() => wk)
 }
 
 function call<T>(op: string, args: any): Promise<T> {
   return new Promise((resolve, reject) => {
     const id = ++seq
     pending.set(id, { resolve, reject })
-    w().postMessage({ id, op, args })
+    w().then(wk => wk.postMessage({ id, op, args }), reject)
   })
 }
 
