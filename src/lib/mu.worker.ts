@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import '../polyfills'
 import * as mupdf from 'mupdf'
 
 type Msg = { id: number; op: string; args: any }

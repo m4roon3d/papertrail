@@ -1,0 +1,11 @@
+// Older Android web engines (before Chrome 122) lack these newer JavaScript features.
+import 'core-js/actual/iterator'
+import 'core-js/actual/promise/with-resolvers'
+import 'core-js/actual/map/group-by'
+import 'core-js/actual/object/group-by'
+import 'core-js/actual/set'
+import 'core-js/actual/array/from-async'
+import 'core-js/actual/array/find-last'
+import 'core-js/actual/array/to-sorted'
+import 'core-js/actual/array/at'
+import 'core-js/actual/structured-clone'
