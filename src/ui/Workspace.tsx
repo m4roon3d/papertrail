@@ -3,7 +3,7 @@ import { DndContext, closestCenter, KeyboardSensor, MouseSensor, TouchSensor, us
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import {
   ArrowLeft, Undo2, Redo2, Download, Share2, Plus, ScanLine, Minimize2, Scissors, LockKeyhole, ImageDown, RotateCw, RotateCcw,
-  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks
+  Trash2, Copy, FileOutput, X, CheckSquare, MoreHorizontal, FilePlus, ArrowDownUp, Search, Lock, Info, ListChecks, Signature, ClipboardList, EyeOff, Hash, Droplets
 } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
@@ -13,7 +13,7 @@ import { canShare } from '../lib/platform'
 import { toast, useMedia } from './kit'
 import type { Intent } from './Home'
 
-export type Tool = 'compress' | 'split' | 'images' | 'protect' | 'save' | 'share' | 'more' | 'palette' | 'about' | 'info' | 'extract'
+export type Tool = 'compress' | 'split' | 'images' | 'protect' | 'save' | 'share' | 'more' | 'palette' | 'about' | 'info' | 'extract' | 'markup' | 'form' | 'redact' | 'numbers' | 'watermark'
 
 interface Props {
   openTool: (t: Tool) => void
@@ -145,14 +145,15 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, cle
     { icon: Trash2, label: 'Delete', run: () => del(sel) },
     { icon: FileOutput, label: 'Extract', run: () => openTool('extract') },
     { icon: Copy, label: 'Duplicate', run: () => S.duplicate(sel) },
-    { icon: ArrowDownUp, label: 'Reverse', run: () => S.reverse(sel) }
+    { icon: ArrowDownUp, label: 'Reverse', run: () => S.reverse(sel) },
+    { icon: Signature, label: 'Mark up', run: () => openTool('markup') }
   ]
   const mainTools = [
     { icon: Plus, label: 'Add', run: () => onAdd() },
     { icon: ScanLine, label: 'Scan', run: () => onScan() },
+    { icon: Signature, label: 'Sign', run: () => openTool('markup') },
     { icon: Minimize2, label: 'Compress', run: () => openTool('compress') },
     { icon: Scissors, label: 'Split', run: () => openTool('split') },
-    { icon: LockKeyhole, label: lock ? 'Locked' : 'Password', run: () => openTool('protect'), hot: !!lock },
     { icon: MoreHorizontal, label: 'More', run: () => openTool('more') }
   ]
 
@@ -182,6 +183,12 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, cle
           <button onClick={() => S.duplicate(sel)} disabled={!sel.size}><Copy size={18} />Duplicate</button>
           <button onClick={() => S.reverse(target())}><ArrowDownUp size={18} />Reverse order</button>
           <button onClick={() => del(sel)} disabled={!sel.size}><Trash2 size={18} />Delete<kbd>Del</kbd></button>
+          <h3>Mark up</h3>
+          <button onClick={() => openTool('markup')}><Signature size={18} />Sign and mark up</button>
+          <button onClick={() => openTool('form')}><ClipboardList size={18} />Fill in a form</button>
+          <button onClick={() => openTool('redact')}><EyeOff size={18} />Redact</button>
+          <button onClick={() => openTool('numbers')}><Hash size={18} />Page numbers</button>
+          <button onClick={() => openTool('watermark')}><Droplets size={18} />Watermark</button>
           <h3>File</h3>
           <button onClick={() => openTool('compress')}><Minimize2 size={18} />Compress</button>
           <button onClick={() => openTool('split')}><Scissors size={18} />Split</button>
@@ -222,7 +229,7 @@ export function Workspace({ openTool, onBack, onScan, onAdd, onView, intent, cle
         </nav>
       ) : (
         <nav className="dock tools" aria-label="Tools">
-          {mainTools.map(t => <button key={t.label} onClick={t.run} className={t.hot ? 'hot' : ''}><t.icon size={20} />{t.label}</button>)}
+          {mainTools.map(t => <button key={t.label} onClick={t.run} ><t.icon size={20} />{t.label}</button>)}
         </nav>
       )}
     </div>

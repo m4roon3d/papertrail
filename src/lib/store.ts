@@ -222,3 +222,22 @@ export async function buildFinal(keys?: Set<string>): Promise<Uint8Array> {
 }
 
 export function pagesOf(keys: Set<string>) { return state.pages.filter(p => keys.has(p.key)) }
+
+/** Swap some pages for new one-page versions (after marking them up). Keeps their place and key. */
+export async function replacePages(next: Map<string, Uint8Array>) {
+  const sources = { ...state.sources }
+  const repl = new Map<string, Page>()
+  for (const [key, bytes] of next) {
+    const src = await makeSource(state.pages.find(p => p.key === key)?.src ? sources[state.pages.find(p => p.key === key)!.src].name : 'Page', bytes)
+    sources[src.id] = src
+    repl.set(key, { key, src: src.id, index: 0, rot: 0 })
+  }
+  commit({ sources, pages: state.pages.map(p => repl.get(p.key) ?? p) })
+}
+
+/** Swap a whole source for a new version with the same pages (after filling its form). */
+export async function replaceSource(oldId: string, bytes: Uint8Array) {
+  const old = state.sources[oldId]
+  const src = await makeSource(old?.name ?? 'Form', bytes)
+  commit({ sources: { ...state.sources, [src.id]: src }, pages: state.pages.map(p => p.src === oldId ? { ...p, src: src.id } : p) })
+}

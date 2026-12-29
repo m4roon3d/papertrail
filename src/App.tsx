@@ -6,6 +6,8 @@ import { Workspace, type Tool } from './ui/Workspace'
 import { Busy, PasswordPrompt, Toasts, askPassword, toast } from './ui/kit'
 import { AboutSheet, CompressSheet, ImagesSheet, InfoSheet, MoreSheet, Palette, ProtectSheet, SaveSheet, SplitSheet } from './ui/tools'
 import { Viewer } from './ui/Viewer'
+import { Editor } from './ui/Editor'
+import { FormSheet, NumbersSheet, RedactSheet, WatermarkSheet } from './ui/tools3'
 import { Scan } from './ui/Scan'
 import { onIncoming, onLaunchFiles, takeIncoming, isNative } from './lib/platform'
 import { fmtBytes } from './lib/util'
@@ -19,6 +21,7 @@ export default function App() {
   const [intent, setIntent] = useState<Intent>(null)
   const [view, setView] = useState<string | null>(null)
   const [scan, setScan] = useState<{ at?: number } | null>(null)
+  const [edit, setEdit] = useState<string | null>(null)
   const [about, setAbout] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const addInput = useRef<HTMLInputElement>(null)
@@ -81,6 +84,7 @@ export default function App() {
     let h: any
     import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
       if (document.querySelector('.scrim')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
+      if (edit) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
       if (scan) { setScan(null); return }
       if (view) { setView(null); return }
       if (S.getState().selected.size) { S.setSelected(new Set()); return }
@@ -98,7 +102,12 @@ export default function App() {
   }
   const onAdd = (at?: number) => { addAt.current = at; addInput.current?.click() }
   const close = useCallback(() => setTool(null), [])
-  const openTool = useCallback((t: Tool) => setTool(t), [])
+  const markup = useCallback((key?: string) => {
+    const st = S.getState()
+    setTool(null); setView(null)
+    setEdit(key ?? st.pages.find(p => st.selected.has(p.key))?.key ?? st.pages[0]?.key ?? null)
+  }, [])
+  const openTool = useCallback((t: Tool) => { if (t === 'markup') markup(); else setTool(t) }, [markup])
 
   return (
     <>
@@ -118,9 +127,14 @@ export default function App() {
       {tool === 'more' && <MoreSheet onClose={close} openTool={openTool} onScan={() => setScan({})} onAdd={() => onAdd()} />}
       {tool === 'info' && <InfoSheet onClose={close} />}
       {tool === 'palette' && <Palette onClose={close} openTool={openTool} onScan={() => setScan({})} onAdd={() => onAdd()} />}
+      {tool === 'form' && <FormSheet onClose={close} onMarkup={() => markup()} />}
+      {tool === 'redact' && <RedactSheet onClose={close} onMarkup={() => markup()} />}
+      {tool === 'numbers' && <NumbersSheet onClose={close} />}
+      {tool === 'watermark' && <WatermarkSheet onClose={close} />}
       {about && <AboutSheet onClose={() => setAbout(false)} />}
 
-      {view && <Viewer startKey={view} onClose={() => setView(null)} />}
+      {view && <Viewer startKey={view} onClose={() => setView(null)} onMarkup={k => markup(k)} />}
+      {edit && hasDoc && <Editor startKey={edit} onClose={() => setEdit(null)} />}
       {scan && <Scan onClose={() => setScan(null)} onDone={async (bytes, name) => {
         const at = scan.at
         setScan(null)

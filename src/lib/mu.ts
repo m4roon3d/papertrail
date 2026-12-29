@@ -47,6 +47,12 @@ export const mu = {
   strip: (bytes: Uint8Array) => call<Uint8Array>('strip', { bytes: bytes.slice() }),
   warp: (rgba: Uint8ClampedArray, w: number, h: number, points: [number, number][], ow: number, oh: number) =>
     call<{ rgba: Uint8ClampedArray; w: number; h: number }>('warp', { rgba, w, h, points, ow, oh }),
+  redact: (bytes: Uint8Array, pages: { index: number; rects: [number, number, number, number][] }[]) => call<Uint8Array>('redact', { bytes: bytes.slice(), pages }),
+  findSensitive: (bytes: Uint8Array, o: { kinds: string[]; words: string[]; mask: boolean }) =>
+    call<{ hits: { page: number; kind: string; preview: string }[]; textless: number; pages: number }>('findSensitive', { bytes: bytes.slice(), ...o }),
+  redactSensitive: (bytes: Uint8Array, o: { kinds: string[]; words: string[]; mask: boolean }) =>
+    call<{ bytes: Uint8Array; count: number }>('redactSensitive', { bytes: bytes.slice(), ...o }),
+  text: (bytes: Uint8Array) => call<string[]>('text', { bytes: bytes.slice() }),
   /** warm the engine up so the first real job is quick */
   warm: () => call<Uint8Array>('strip', { bytes: new Uint8Array(0) }).catch(() => {})
 }

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2 } from 'lucide-react'
+import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff } from 'lucide-react'
 import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
 import { fmtBytes } from '../lib/util'
 
-export type Intent = 'compress' | 'split' | 'protect' | 'images' | null
+export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | null
 
 const QUICK: { id: string; icon: any; title: string; sub: string; accept: string; multi: boolean; intent: Intent }[] = [
   { id: 'merge', icon: Combine, title: 'Merge PDFs', sub: 'Join files, then reorder pages', accept: 'application/pdf,.pdf', multi: true, intent: null },
   { id: 'compress', icon: Minimize2, title: 'Compress', sub: 'Shrink to a size, like 200 KB', accept: 'application/pdf,.pdf', multi: false, intent: 'compress' },
   { id: 'photos', icon: Images, title: 'Photos to PDF', sub: 'JPG, PNG, HEIC, WebP', accept: 'image/*', multi: true, intent: null },
+  { id: 'sign', icon: Signature, title: 'Sign and mark up', sub: 'Sign, highlight, stamp, add text', accept: 'application/pdf,.pdf,image/*', multi: false, intent: 'markup' },
+  { id: 'form', icon: ClipboardList, title: 'Fill in a form', sub: 'Type into a PDF form’s boxes', accept: 'application/pdf,.pdf', multi: false, intent: 'form' },
+  { id: 'redact', icon: EyeOff, title: 'Redact', sub: 'Hide ID numbers for good', accept: 'application/pdf,.pdf', multi: false, intent: 'redact' },
   { id: 'split', icon: Scissors, title: 'Split', sub: 'By range or every page', accept: 'application/pdf,.pdf', multi: false, intent: 'split' },
   { id: 'protect', icon: LockKeyhole, title: 'Password', sub: 'Lock or unlock a PDF', accept: 'application/pdf,.pdf', multi: false, intent: 'protect' },
   { id: 'images', icon: ImageDown, title: 'PDF to images', sub: 'Every page as JPG or PNG', accept: 'application/pdf,.pdf', multi: false, intent: 'images' }

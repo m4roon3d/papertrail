@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, RotateCw, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCw, Signature, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
 import { pageImage } from '../lib/render'
 import { toast } from './kit'
 
-export function Viewer({ startKey, onClose }: { startKey: string; onClose: () => void }) {
+export function Viewer({ startKey, onClose, onMarkup }: { startKey: string; onClose: () => void; onMarkup: (key: string) => void }) {
   const pages = useStore(s => s.pages)
   const sources = useStore(s => s.sources)
   const [idx, setIdx] = useState(() => Math.max(0, pages.findIndex(p => p.key === startKey)))
@@ -83,6 +83,7 @@ export function Viewer({ startKey, onClose }: { startKey: string; onClose: () =>
         <div style={{ flex: 1 }} />
         <button className="icon-btn" onClick={() => setZ(v => ({ ...v, s: Math.max(1, v.s / 1.4) }))} aria-label="Zoom out"><ZoomOut size={20} /></button>
         <button className="icon-btn" onClick={() => setZ(v => ({ ...v, s: Math.min(5, v.s * 1.4) }))} aria-label="Zoom in"><ZoomIn size={20} /></button>
+        <button className="icon-btn" onClick={() => onMarkup(page.key)} aria-label="Mark up this page"><Signature size={20} /></button>
         <button className="icon-btn" onClick={() => S.rotate(new Set([page.key]), 90)} aria-label="Turn page right"><RotateCw size={20} /></button>
         <button className="icon-btn" aria-label="Delete page" onClick={() => {
           if (pages.length === 1) { toast('A PDF needs at least one page.', { err: true }); return }

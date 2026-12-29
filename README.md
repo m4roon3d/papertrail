@@ -4,7 +4,7 @@ Every PDF job, right on your device. papertrail is a private PDF workbench for t
 
 **Use it:** [m4roon3d.github.io/papertrail](https://m4roon3d.github.io/papertrail/) · **Android:** download `papertrail.apk` from the latest [release](https://github.com/m4roon3d/papertrail/releases/latest)
 
-## What it does (phases 1 and 2)
+## What it does
 
 - **Pages:** drag to reorder, turn, delete, duplicate, reverse, add blank pages, undo and redo everything
 - **Merge:** add more PDFs or photos at any point
@@ -16,6 +16,12 @@ Every PDF job, right on your device. papertrail is a private PDF workbench for t
 - **PDF to images:** JPG or PNG at screen, standard or print quality
 - **Scanner:** documents (finds the page edges, straightens it, evens out the light, with clean colour, grayscale or black-and-white looks) and photos, from the camera or from photos you already took
 - **Android:** open PDFs with papertrail, share PDFs and photos to it, save anywhere through the system Save screen, share results back
+- **Mark up:** highlight, underline and strike through text (snaps to the words), pen, text boxes, sticky notes that open as real comments in any reader, boxes, circles, lines, arrows, pictures and white-out
+- **Sign:** draw, type in a handwriting style, or photograph a signature on paper (the paper is removed); signatures and initials are saved on the device only
+- **Stamps:** Approved, Received, Paid, Rejected, Confidential and more, or your own words, with today's date
+- **Fill in forms:** every box of a standard PDF form, by page, with an option to lock the answers
+- **Redact:** by hand, or find and remove ID numbers (Aadhaar, PAN, passport, voter ID, driving licence), card and account numbers, phone numbers, email addresses or your own words. One tap keeps the last four characters. Redaction deletes the text and picture pixels underneath, it doesn't just cover them
+- **Page numbers and watermarks:** six positions and four styles of numbering; words or a logo as a watermark, diagonal or straight, once or repeated
 - **Keyboard:** Ctrl+K tool search, R to turn, Del, Ctrl+Z, Ctrl+A, Ctrl+S, Ctrl+O
 
 ## How it's built

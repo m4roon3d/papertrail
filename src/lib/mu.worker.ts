@@ -1,7 +1,72 @@
 /// <reference lib="webworker" />
 import * as mupdf from 'mupdf'
 
+import { findHits, masked, type Kind } from './sensitive'
+
 type Msg = { id: number; op: string; args: any }
+type R = [number, number, number, number]
+
+interface Line { text: string; boxes: R[] }
+/** Each line of text on a page, with one box per character, in page space. */
+function pageLines(page: mupdf.Page): Line[] {
+  const lines: Line[] = []
+  let cur: Line | null = null
+  page.toStructuredText('preserve-whitespace').walk({
+    beginLine() { cur = { text: '', boxes: [] } },
+    onChar(c: string, _o: any, _f: any, _s: number, q: number[]) {
+      if (!cur) return
+      const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]]
+      for (const ch of c) { cur.text += ch; cur.boxes.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]) }
+    },
+    endLine() { if (cur && cur.text.trim()) lines.push(cur); cur = null }
+  } as any)
+  return lines
+}
+
+/** Merge the boxes of characters start..end into one rectangle per run. */
+function runRect(boxes: R[], start: number, end: number): R | null {
+  const bs = boxes.slice(start, end)
+  if (!bs.length) return null
+  return [Math.min(...bs.map(b => b[0])), Math.min(...bs.map(b => b[1])), Math.max(...bs.map(b => b[2])), Math.max(...bs.map(b => b[3]))]
+}
+
+function scanSensitive(doc: mupdf.PDFDocument, kinds: Set<Kind>, words: string[], mask: boolean) {
+  const out: { page: number; kind: Kind; preview: string; rect: R }[] = []
+  let textless = 0
+  const n = doc.countPages()
+  for (let i = 0; i < n; i++) {
+    const page = doc.loadPage(i)
+    const lines = pageLines(page)
+    if (!lines.length) textless++
+    for (const l of lines) {
+      for (const h of findHits(l.text, kinds, words)) {
+        const end = mask ? h.keep : h.end
+        const r = runRect(l.boxes, h.start, end)
+        if (!r) continue
+        // stop just short of the first character that stays visible
+        if (end < h.end && l.boxes[end] && end > h.start) {
+          const a = l.boxes[end - 1], n = l.boxes[end]
+          const dx = (n[0] + n[2]) / 2 - (a[0] + a[2]) / 2, dy = (n[1] + n[3]) / 2 - (a[1] + a[3]) / 2
+          if (Math.abs(dx) >= Math.abs(dy)) { if (dx > 0) r[2] = Math.min(r[2], n[0] - 0.2); else r[0] = Math.max(r[0], n[2] + 0.2) }
+          else { if (dy > 0) r[3] = Math.min(r[3], n[1] - 0.2); else r[1] = Math.max(r[1], n[3] + 0.2) }
+        }
+        out.push({ page: i, kind: h.kind, preview: masked(l.text.slice(h.start, h.end), mask ? h.keep - h.start : h.end - h.start), rect: r })
+      }
+    }
+  }
+  return { hits: out, textless, pages: n }
+}
+
+function applyRects(doc: mupdf.PDFDocument, perPage: Map<number, R[]>) {
+  for (const [i, rects] of perPage) {
+    const page = doc.loadPage(i) as mupdf.PDFPage
+    for (const r of rects) {
+      const a = page.createAnnotation('Redact')
+      a.setRect(r)
+    }
+    page.applyRedactions(true, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE)
+  }
+}
 
 function bytesOf(buf: mupdf.Buffer): Uint8Array {
   return buf.asUint8Array().slice()
@@ -160,6 +225,38 @@ const ops: Record<string, (a: any) => any> = {
   },
   flatten({ bytes, dpi, quality, gray }) {
     return flattenToImages(bytes, dpi, quality, gray)
+  },
+  /** rects are in view points from the page's top-left corner */
+  redact({ bytes, pages }: { bytes: Uint8Array; pages: { index: number; rects: R[] }[] }) {
+    const doc = open(bytes)
+    const map = new Map<number, R[]>()
+    for (const p of pages) {
+      const b = doc.loadPage(p.index).getBounds()
+      map.set(p.index, p.rects.map(r => [b[0] + r[0], b[1] + r[1], b[0] + r[2], b[1] + r[3]] as R))
+    }
+    applyRects(doc, map)
+    return bytesOf(doc.saveToBuffer('garbage=4,compress,objstms'))
+  },
+  findSensitive({ bytes, kinds, words, mask }) {
+    const doc = open(bytes)
+    const r = scanSensitive(doc, new Set(kinds), words, mask)
+    return { hits: r.hits.map(h => ({ page: h.page, kind: h.kind, preview: h.preview })), textless: r.textless, pages: r.pages }
+  },
+  redactSensitive({ bytes, kinds, words, mask }) {
+    const doc = open(bytes)
+    const r = scanSensitive(doc, new Set(kinds), words, mask)
+    const map = new Map<number, R[]>()
+    for (const h of r.hits) map.set(h.page, [...(map.get(h.page) ?? []), h.rect])
+    applyRects(doc, map)
+    return { bytes: bytesOf(doc.saveToBuffer('garbage=4,compress,objstms')), count: r.hits.length }
+  },
+  /** All text, page by page, for checks and for PDF to text. */
+  text({ bytes }) {
+    const doc = open(bytes)
+    const n = doc.countPages()
+    const pages: string[] = []
+    for (let i = 0; i < n; i++) pages.push(doc.loadPage(i).toStructuredText('preserve-whitespace').asText())
+    return pages
   },
   strip({ bytes }) {
     const doc = open(bytes)

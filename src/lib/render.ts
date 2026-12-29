@@ -86,3 +86,21 @@ export async function looksScanned(doc: PDFDocumentProxy): Promise<boolean> {
   }
   return true
 }
+
+/** Boxes around the text on a page, in view points (page rotation plus extra turn applied, y down). */
+export async function textBoxes(doc: PDFDocumentProxy, index: number, rot = 0): Promise<{ x: number; y: number; w: number; h: number }[]> {
+  const page = await doc.getPage(index + 1)
+  const vp = page.getViewport({ scale: 1, rotation: (page.rotate + rot) % 360 })
+  const tc = await page.getTextContent()
+  const out: { x: number; y: number; w: number; h: number }[] = []
+  for (const it of tc.items as any[]) {
+    if (!it.str || !it.str.trim() || !it.width) continue
+    const t = pdfjs.Util.transform(vp.transform, it.transform)
+    const fh = Math.hypot(t[2], t[3])
+    const ang = Math.atan2(t[1], t[0])
+    if (Math.abs(ang) > 0.05 || fh < 1) continue // only text that runs left to right on screen
+    const w = it.width * Math.hypot(t[0], t[1]) / Math.hypot(it.transform[0], it.transform[1])
+    out.push({ x: t[4], y: t[5] - fh * 0.9, w, h: fh * 1.15 })
+  }
+  return out
+}
