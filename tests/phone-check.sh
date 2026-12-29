@@ -27,5 +27,6 @@ sleep 15
 adb exec-out screencap -p > phone-check/3-open-with.png
 echo "SCREEN after open with: $(screen_text)"
 adb logcat -d | grep -iE "papertrail|Capacitor|chromium|AndroidRuntime" | tail -200 > phone-check/log.txt
-grep -iE "AndroidRuntime|FATAL" phone-check/log.txt | head -20
+echo "APP LOG:"; adb logcat -d | grep -E "papertrail: |Capacitor/Console|E Capacitor" | tail -30
+grep -E "FATAL EXCEPTION" -A8 phone-check/log.txt | head -20
 exit 0

@@ -27,6 +27,7 @@ export default function App() {
 
   const open = useCallback(async (files: File[], it: Intent = null, at?: number) => {
     const r = await S.addFiles(files, { at })
+    console.info(`papertrail: added ${r.added} pages, now ${S.getState().pages.length}, skipped ${r.skipped.length}`)
     if (r.skipped.length) toast(r.skipped.length === 1 ? `Couldn’t open ${r.skipped[0]}` : `Couldn’t open ${r.skipped.length} files`, { err: true })
     if (r.added && it) setIntent(it)
     else if (r.added && at !== undefined) toast(`Added ${r.added} ${r.added === 1 ? 'page' : 'pages'}`, { action: { label: 'Undo', run: S.undo } })
@@ -42,6 +43,7 @@ export default function App() {
       const files = await takeIncoming().catch(() => [])
       if (files.length) open(files, null, S.getState().pages.length ? S.getState().pages.length : undefined)
     }
+    console.info('papertrail: ready')
     pull()
     const off = onIncoming(pull)
     onLaunchFiles(f => open(f))
