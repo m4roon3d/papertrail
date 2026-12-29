@@ -8,6 +8,9 @@ import { AboutSheet, CompressSheet, ImagesSheet, InfoSheet, MoreSheet, Palette, 
 import { Viewer } from './ui/Viewer'
 import { Editor } from './ui/Editor'
 import { FormSheet, NumbersSheet, RedactSheet, WatermarkSheet } from './ui/tools3'
+import { Batch, ConvertSheet, OcrSheet, RecipesSheet } from './ui/tools4'
+import type { Recipe } from './lib/recipes'
+import { looksScanned } from './lib/render'
 import { Scan } from './ui/Scan'
 import { onIncoming, onLaunchFiles, takeIncoming, isNative } from './lib/platform'
 import { fmtBytes } from './lib/util'
@@ -22,6 +25,7 @@ export default function App() {
   const [view, setView] = useState<string | null>(null)
   const [scan, setScan] = useState<{ at?: number } | null>(null)
   const [edit, setEdit] = useState<string | null>(null)
+  const [batch, setBatch] = useState<{ files: File[]; recipe?: Recipe } | null>(null)
   const [about, setAbout] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const addInput = useRef<HTMLInputElement>(null)
@@ -34,6 +38,13 @@ export default function App() {
     if (r.added && it) setIntent(it)
     else if (r.added && at !== undefined) toast(`Added ${r.added} ${r.added === 1 ? 'page' : 'pages'}`, { action: { label: 'Undo', run: S.undo } })
     const st = S.getState()
+    if (r.added && !it && at === undefined && st.pages.length) {
+      const src = st.sources[st.pages[0].src]
+      if (src && /\.pdf$/i.test(src.name) && await looksScanned(src.doc).catch(() => false)) {
+        toast('This looks like a scan. Want its text searchable?', { action: { label: 'Read text', run: () => setTool('ocr') }, ms: 8000 })
+        return
+      }
+    }
     if (r.added && st.openedSize > 5 * 1024 * 1024 && !it && at === undefined) {
       toast(`This file is ${fmtBytes(st.openedSize)}. Want it smaller?`, { action: { label: 'Compress', run: () => setTool('compress') } })
     }
@@ -84,6 +95,7 @@ export default function App() {
     let h: any
     import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
       if (document.querySelector('.scrim')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
+      if (batch) { setBatch(null); return }
       if (edit) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return }
       if (scan) { setScan(null); return }
       if (view) { setView(null); return }
@@ -113,8 +125,8 @@ export default function App() {
     <>
       {hasDoc ? (
         <Workspace openTool={openTool} onBack={leave} onScan={at => setScan({ at })} onAdd={onAdd} onView={setView} intent={intent} clearIntent={() => setIntent(null)} />
-      ) : (
-        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} />
+      ) : batch ? null : (
+        <Home onFiles={(f, it) => open(f, it ?? null)} onScan={() => setScan({})} onAbout={() => setAbout(true)} onBatch={(files, recipe) => setBatch({ files, recipe })} />
       )}
       <input ref={addInput} type="file" hidden multiple accept="application/pdf,.pdf,image/*"
         onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) open(f, null, addAt.current ?? S.getState().pages.length) }} />
@@ -131,6 +143,10 @@ export default function App() {
       {tool === 'redact' && <RedactSheet onClose={close} onMarkup={() => markup()} />}
       {tool === 'numbers' && <NumbersSheet onClose={close} />}
       {tool === 'watermark' && <WatermarkSheet onClose={close} />}
+      {tool === 'ocr' && <OcrSheet onClose={close} />}
+      {(tool === 'word' || tool === 'text') && <ConvertSheet onClose={close} initial={tool === 'word' ? 'docx' : 'txt'} />}
+      {tool === 'recipes' && <RecipesSheet onClose={close} />}
+      {batch && <Batch files={batch.files} recipe={batch.recipe} onClose={() => setBatch(null)} />}
       {about && <AboutSheet onClose={() => setAbout(false)} />}
 
       {view && <Viewer startKey={view} onClose={() => setView(null)} onMarkup={k => markup(k)} />}

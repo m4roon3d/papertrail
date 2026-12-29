@@ -309,3 +309,37 @@ button { cursor: pointer; }
 .form-fields .field label { font-size: 13.5px; font-weight: 560; }
 .input.area { padding: 10px 14px; min-height: 80px; resize: vertical; font: inherit; }
 select.input { appearance: auto; }
+
+/* ---------- phase 4: OCR, convert, recipes, batch ---------- */
+.hint { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.chip .dl { color: var(--muted); font-weight: 500; }
+.steps { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.step { border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px 10px 14px; background: var(--surface); }
+.step-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.step .chips, .step .input { margin: 6px 0 0; }
+.recipe { display: flex; align-items: center; gap: 2px; }
+.recipe .choice { flex: 1; }
+.choice div { display: grid; gap: 2px; }
+.choice div span { font-size: 13px; color: var(--muted); }
+.recipes { display: grid; gap: 6px; }
+.recipe-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); text-align: left; width: 100%; }
+.recipe-card .meta { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.recipe-card .meta span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-card.main { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.recipe-card .ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.batch { position: fixed; inset: 0; z-index: 54; background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.batch-body { overflow-y: auto; padding: 18px 18px calc(120px + var(--safe-b)); display: grid; gap: 26px; align-content: start; max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.batch-body h3 { margin: 0 0 10px; font-size: 15px; }
+.jobs { display: grid; gap: 6px; margin-bottom: 10px; }
+.job { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.job > div { flex: 1; display: grid; min-width: 0; }
+.job b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.job span { font-size: 12.5px; color: var(--muted); }
+.job .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); flex: none; font-weight: 700; font-size: 13px; color: var(--muted); }
+.job.done .dot { background: var(--ok); color: #fff; }
+.job.failed .dot { background: var(--danger); color: #fff; }
+.job.failed span { color: var(--danger); }
+.job .spin { width: 14px; height: 14px; border-width: 2px; }
+.dock.batch-dock { display: flex; }
+.dock.batch-dock button.go { color: var(--accent); }
+.dock button:disabled { opacity: .4; }

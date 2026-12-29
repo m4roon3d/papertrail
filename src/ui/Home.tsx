@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff } from 'lucide-react'
+import { FilePlus2, ScanLine, Combine, Minimize2, Images, Scissors, LockKeyhole, ImageDown, FileText, Trash2, Signature, ClipboardList, EyeOff, ScanText, FileType2, Layers, ChevronRight } from 'lucide-react'
+import { listRecipes, summary, type Recipe } from '../lib/recipes'
 import { listRecents, loadRecent, removeRecent, type Recent } from '../lib/recents'
 import { fmtBytes } from '../lib/util'
 
-export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | null
+export type Intent = 'compress' | 'split' | 'protect' | 'images' | 'markup' | 'form' | 'redact' | 'ocr' | 'word' | null
 
 const QUICK: { id: string; icon: any; title: string; sub: string; accept: string; multi: boolean; intent: Intent }[] = [
   { id: 'merge', icon: Combine, title: 'Merge PDFs', sub: 'Join files, then reorder pages', accept: 'application/pdf,.pdf', multi: true, intent: null },
@@ -12,6 +13,8 @@ const QUICK: { id: string; icon: any; title: string; sub: string; accept: string
   { id: 'sign', icon: Signature, title: 'Sign and mark up', sub: 'Sign, highlight, stamp, add text', accept: 'application/pdf,.pdf,image/*', multi: false, intent: 'markup' },
   { id: 'form', icon: ClipboardList, title: 'Fill in a form', sub: 'Type into a PDF form’s boxes', accept: 'application/pdf,.pdf', multi: false, intent: 'form' },
   { id: 'redact', icon: EyeOff, title: 'Redact', sub: 'Hide ID numbers for good', accept: 'application/pdf,.pdf', multi: false, intent: 'redact' },
+  { id: 'ocr', icon: ScanText, title: 'Searchable scan', sub: 'Read the text on scanned pages', accept: 'application/pdf,.pdf,image/*', multi: true, intent: 'ocr' },
+  { id: 'word', icon: FileType2, title: 'PDF to Word', sub: 'An editable .docx, or plain text', accept: 'application/pdf,.pdf', multi: false, intent: 'word' },
   { id: 'split', icon: Scissors, title: 'Split', sub: 'By range or every page', accept: 'application/pdf,.pdf', multi: false, intent: 'split' },
   { id: 'protect', icon: LockKeyhole, title: 'Password', sub: 'Lock or unlock a PDF', accept: 'application/pdf,.pdf', multi: false, intent: 'protect' },
   { id: 'images', icon: ImageDown, title: 'PDF to images', sub: 'Every page as JPG or PNG', accept: 'application/pdf,.pdf', multi: false, intent: 'images' }
@@ -26,12 +29,16 @@ const ago = (t: number) => {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-export function Home({ onFiles, onScan, onAbout }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void }) {
+export function Home({ onFiles, onScan, onAbout, onBatch }: { onFiles: (f: File[], intent?: Intent) => void; onScan: () => void; onAbout: () => void; onBatch: (f: File[], r?: Recipe) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [pick, setPick] = useState<{ accept: string; multi: boolean; intent: Intent }>({ accept: 'application/pdf,.pdf,image/*', multi: true, intent: null })
   const [over, setOver] = useState(false)
   const [recents, setRecents] = useState<Recent[]>([])
   useEffect(() => { listRecents().then(setRecents) }, [])
+  const [recipes, setRecipes] = useState<Recipe[]>([])
+  useEffect(() => { listRecipes().then(setRecipes) }, [])
+  const batchInput = useRef<HTMLInputElement>(null)
+  const batchRecipe = useRef<Recipe | undefined>(undefined)
 
   const open = (accept: string, multi: boolean, intent: Intent) => {
     setPick({ accept, multi, intent })
@@ -71,6 +78,20 @@ export function Home({ onFiles, onScan, onAbout }: { onFiles: (f: File[], intent
           </button>
         ))}
       </div>
+
+      <div className="section-h"><h2>Many files at once</h2></div>
+      <div className="recipes">
+        <button className="recipe-card main" onClick={() => { batchRecipe.current = undefined; batchInput.current?.click() }}>
+          <span className="ic"><Layers size={18} /></span><span className="meta"><b>Do the same to many files</b><span>Pick files, then a recipe. Results come as one ZIP.</span></span><ChevronRight size={18} />
+        </button>
+        {recipes.slice(0, 4).map(r => (
+          <button key={r.id} className="recipe-card" onClick={() => { batchRecipe.current = r; batchInput.current?.click() }}>
+            <span className="meta"><b>{r.name}</b><span>{summary(r.steps)}</span></span><ChevronRight size={18} />
+          </button>
+        ))}
+      </div>
+      <input ref={batchInput} type="file" hidden multiple accept="application/pdf,.pdf,image/*"
+        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onBatch(f, batchRecipe.current) }} />
 
       {recents.length > 0 && <>
         <div className="section-h"><h2>Recent</h2></div>

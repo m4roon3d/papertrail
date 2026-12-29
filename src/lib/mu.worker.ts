@@ -250,6 +250,59 @@ const ops: Record<string, (a: any) => any> = {
     applyRects(doc, map)
     return { bytes: bytesOf(doc.saveToBuffer('garbage=4,compress,objstms')), count: r.hits.length }
   },
+  /** A page as a PNG for text reading, plus its size in view points. Skips pages that already have text unless forced. */
+  renderPage({ bytes, index, dpi, force }) {
+    const doc = open(bytes)
+    const page = doc.loadPage(index)
+    const b = page.getBounds()
+    const W = b[2] - b[0], H = b[3] - b[1]
+    if (!force) {
+      const t = page.toStructuredText('preserve-whitespace').asText().replace(/\s+/g, '')
+      if (t.length > 20) return { skip: true, W, H }
+    }
+    const scale = Math.min(dpi / 72, 3600 / Math.max(W, H))
+    const pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true)
+    return { png: pix.asPNG().slice(), W, H, scale, pages: doc.countPages() }
+  },
+  /** Text blocks with font styles, and pictures, for PDF to Word. */
+  structure({ bytes }) {
+    const doc = open(bytes)
+    const out: any[] = []
+    const n = doc.countPages()
+    for (let i = 0; i < n; i++) {
+      const page = doc.loadPage(i)
+      const b = page.getBounds()
+      const blocks: any[] = []
+      let block: any = null, line: any = null, span: any = null
+      page.toStructuredText('preserve-whitespace,preserve-images').walk({
+        onImageBlock(bbox: R, _t: any, image: mupdf.Image) {
+          try {
+            const w = bbox[2] - bbox[0], h = bbox[3] - bbox[1]
+            if (w < 8 || h < 8) return
+            let pix = image.toPixmap()
+            if (pix.getAlpha() || (pix.getNumberOfComponents() !== 3 && pix.getNumberOfComponents() !== 1)) pix = pix.convertToColorSpace(mupdf.ColorSpace.DeviceRGB, false)
+            const big = Math.max(pix.getWidth(), pix.getHeight())
+            const png = big > 2000 ? null : pix.asPNG().slice()
+            const jpg = png ? null : pix.asJPEG(80).slice()
+            blocks.push({ type: 'image', bbox, data: png || jpg, kind: png ? 'png' : 'jpg' })
+          } catch { /* skip pictures that can't be read */ }
+        },
+        beginTextBlock(bbox: R) { block = { type: 'text', bbox, lines: [] } },
+        beginLine(bbox: R) { line = { bbox, spans: [] }; span = null },
+        onChar(c: string, _o: any, font: mupdf.Font, size: number) {
+          const bold = font.isBold() || /bold|black|heavy|semibold/i.test(font.getName())
+          const italic = font.isItalic() || /italic|oblique/i.test(font.getName())
+          const sz = Math.round(size * 2) / 2
+          if (!span || span.bold !== bold || span.italic !== italic || span.size !== sz) { span = { text: '', bold, italic, size: sz }; line.spans.push(span) }
+          span.text += c
+        },
+        endLine() { if (line && line.spans.some((s: any) => s.text.trim())) block.lines.push(line); line = null },
+        endTextBlock() { if (block?.lines.length) blocks.push(block); block = null }
+      } as any)
+      out.push({ W: b[2] - b[0], H: b[3] - b[1], blocks })
+    }
+    return out
+  },
   /** All text, page by page, for checks and for PDF to text. */
   text({ bytes }) {
     const doc = open(bytes)

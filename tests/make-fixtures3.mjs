@@ -42,3 +42,16 @@ import fs from 'fs'
   fs.writeFileSync('tests/fixtures/form.pdf', await d.save())
 }
 console.log('ok')
+
+// A scanned page: a picture of text with no text layer (for phase 4's text reading)
+{
+  const mupdf = await import('mupdf')
+  const src = mupdf.Document.openDocument(fs.readFileSync('tests/fixtures/ids.pdf'), 'application/pdf')
+  const jpg = src.loadPage(0).toPixmap(mupdf.Matrix.scale(200 / 72, 200 / 72), mupdf.ColorSpace.DeviceGray, false, true).asJPEG(80)
+  const d = await PDFDocument.create()
+  const img = await d.embedJpg(jpg)
+  const pg = d.addPage([595.28, 841.89])
+  pg.drawImage(img, { x: 0, y: 0, width: 595.28, height: 841.89 })
+  fs.writeFileSync('tests/fixtures/scan.pdf', await d.save())
+}
+console.log('scan ok')

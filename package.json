@@ -1,7 +1,7 @@
 {
   "name": "papertrail",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,7 +21,9 @@
     "@fontsource/dancing-script": "^6.0.1",
     "@fontsource/great-vibes": "^6.0.2",
     "@techstark/opencv-js": "^5.0.0-release.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "core-js": "^3.52.0",
+    "docx": "^9.22.0",
     "fflate": "^0.8.4",
     "heic2any": "^0.0.4",
     "idb-keyval": "^6.3.0",
@@ -30,7 +32,8 @@
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.1",

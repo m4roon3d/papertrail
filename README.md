@@ -22,11 +22,15 @@ Every PDF job, right on your device. papertrail is a private PDF workbench for t
 - **Fill in forms:** every box of a standard PDF form, by page, with an option to lock the answers
 - **Redact:** by hand, or find and remove ID numbers (Aadhaar, PAN, passport, voter ID, driving licence), card and account numbers, phone numbers, email addresses or your own words. One tap keeps the last four characters. Redaction deletes the text and picture pixels underneath, it doesn't just cover them
 - **Page numbers and watermarks:** six positions and four styles of numbering; words or a logo as a watermark, diagonal or straight, once or repeated
+- **Searchable scans (OCR):** reads the words on scanned pages and adds an invisible text layer, so you can search, select and copy; the page looks the same. English is built in and works offline; Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, Urdu and Sanskrit download once, then work offline too
+- **PDF to Word and text:** an editable .docx with headings, bold, italics and pictures kept, or a plain .txt; scans are read first
+- **Recipes:** save a set of steps (read text, compress to a size, redact IDs, remove hidden details, page numbers, watermark, password, turn into Word or text) and run it on the open file
+- **Many files at once:** pick files and a recipe, and get the results back as one ZIP
 - **Keyboard:** Ctrl+K tool search, R to turn, Del, Ctrl+Z, Ctrl+A, Ctrl+S, Ctrl+O
 
 ## How it's built
 
-A Vite + React + TypeScript web app. PDF work runs in the browser: [PDF.js](https://mozilla.github.io/pdf.js/) draws pages, [pdf-lib](https://pdf-lib.js.org/) rebuilds documents, [MuPDF.js](https://mupdf.com/) handles passwords, compression and page straightening in a background worker, and [OpenCV.js](https://opencv.org/) finds document edges. The Android app wraps the same code with [Capacitor](https://capacitorjs.com/), plus a small native plugin for Share, Open with and Save as.
+A Vite + React + TypeScript web app. PDF work runs in the browser: [PDF.js](https://mozilla.github.io/pdf.js/) draws pages, [pdf-lib](https://pdf-lib.js.org/) rebuilds documents, [MuPDF.js](https://mupdf.com/) handles passwords, compression and page straightening in a background worker, [OpenCV.js](https://opencv.org/) finds document edges, [Tesseract.js](https://tesseract.projectnaptha.com/) reads text on scans, and [docx](https://docx.js.org/) writes Word files. The Android app wraps the same code with [Capacitor](https://capacitorjs.com/), plus a small native plugin for Share, Open with and Save as.
 
 ```bash
 npm install

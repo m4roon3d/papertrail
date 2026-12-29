@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
-import { Eye, EyeOff, FilePlus, Signature, ClipboardList, Hash, Droplets, ImageDown, Info, ListChecks, LockKeyhole, Minimize2, Plus, RotateCw, ScanLine, Scissors, Share2, Download, ArrowDownUp, Search } from 'lucide-react'
+import { Eye, EyeOff, FilePlus, Signature, ClipboardList, Hash, Droplets, ScanText, FileType2, FileText, ListOrdered, ImageDown, Info, ListChecks, LockKeyhole, Minimize2, Plus, RotateCw, ScanLine, Scissors, Share2, Download, ArrowDownUp, Search } from 'lucide-react'
 import * as S from '../lib/store'
 import { useStore } from '../lib/store'
 import { Progress, Seg, Sheet, Toggle, toast } from './kit'
@@ -314,6 +314,10 @@ export function SaveSheet({ onClose, mode }: { onClose: () => void; mode: 'save'
 export function MoreSheet({ onClose, openTool, onScan, onAdd }: { onClose: () => void; openTool: (t: Tool) => void; onScan: () => void; onAdd: () => void }) {
   const pages = useStore(s => s.pages)
   const items: [any, string, () => void][] = [
+    [ScanText, 'Make text searchable', () => openTool('ocr')],
+    [FileType2, 'PDF to Word', () => openTool('word')],
+    [FileText, 'PDF to text', () => openTool('text')],
+    [ListOrdered, 'Recipes', () => openTool('recipes')],
     [LockKeyhole, 'Password', () => openTool('protect')],
     [ClipboardList, 'Fill in a form', () => openTool('form')],
     [EyeOff, 'Redact personal details', () => openTool('redact')],
@@ -362,7 +366,7 @@ export function AboutSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="About papertrail" onClose={onClose}>
       <p>papertrail does all its work on this device. Your files are never uploaded, and nothing is tracked.</p>
-      <p className="note">Free and open source under the GNU AGPL-3.0. Built with MuPDF (Artifex, AGPL), PDF.js (Mozilla, Apache-2.0), pdf-lib (MIT), OpenCV (Apache-2.0), fflate (MIT), heic2any (MIT), dnd kit (MIT), Lucide icons (ISC), and the Great Vibes and Dancing Script fonts (SIL Open Font License).</p>
+      <p className="note">Free and open source under the GNU AGPL-3.0. Built with MuPDF (Artifex, AGPL), PDF.js (Mozilla, Apache-2.0), pdf-lib (MIT), OpenCV (Apache-2.0), fflate (MIT), Tesseract.js (Apache-2.0), docx (MIT), heic2any (MIT), dnd kit (MIT), Lucide icons (ISC), and the Great Vibes and Dancing Script fonts (SIL Open Font License).</p>
       <p style={{ fontSize: 13, color: 'var(--muted)' }}>Source code: github.com/m4roon3d/papertrail · Version {__APP_VERSION__}</p>
     </Sheet>
   )
@@ -379,6 +383,10 @@ export function Palette({ onClose, openTool, onScan, onAdd }: { onClose: () => v
   const cmds: { icon: any; label: string; keys?: string; run: () => void }[] = [
     { icon: Download, label: 'Save', keys: 'Ctrl S', run: () => openTool('save') },
     { icon: Signature, label: 'Sign and mark up', run: () => openTool('markup') },
+    { icon: ScanText, label: 'Make text searchable (OCR)', run: () => openTool('ocr') },
+    { icon: FileType2, label: 'PDF to Word', run: () => openTool('word') },
+    { icon: FileText, label: 'PDF to text', run: () => openTool('text') },
+    { icon: ListOrdered, label: 'Run a recipe', run: () => openTool('recipes') },
     { icon: ClipboardList, label: 'Fill in a form', run: () => openTool('form') },
     { icon: EyeOff, label: 'Redact personal details', run: () => openTool('redact') },
     { icon: Hash, label: 'Page numbers', run: () => openTool('numbers') },
